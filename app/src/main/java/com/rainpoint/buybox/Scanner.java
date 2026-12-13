@@ -83,7 +83,11 @@ public class Scanner {
         int end = html.indexOf("</script>", i);
         String s = html.substring(i + KEY.length(), end < 0 ? html.length() : end).trim();
         if (s.endsWith(";")) s = s.substring(0, s.length() - 1);
-        JSONObject p = new JSONObject(s).getJSONObject("product");
+        return parseProps(s);
+    }
+
+    static Result parseProps(String json) throws Exception {
+        JSONObject p = new JSONObject(json).getJSONObject("product");
         JSONObject ml = p.optJSONObject("merchantListing");
         if (ml == null) ml = new JSONObject();
         JSONObject wv = ml.optJSONObject("winnerVariant");
@@ -128,6 +132,9 @@ public class Scanner {
         SQLiteDatabase db = Store.get(ctx).getWritableDatabase();
         String mine = Store.myStore(ctx).toLowerCase(Locale.ROOT);
         Random rnd = new Random();
+        WebFetcher wf = new WebFetcher(ctx);
+        boolean webOk;
+        try { wf.open(); webOk = true; } catch (Exception e) { webOk = false; }
         try {
             List<String> urls = Store.urls(ctx);
             for (int n = 0; n < urls.size(); n++) {
@@ -136,7 +143,7 @@ public class Scanner {
                 long uid = Store.urlId(url);
                 Result r;
                 try {
-                    r = parse(httpGet(url));
+                    r = webOk ? parseProps(wf.fetchProps(url, uid)) : parse(httpGet(url));
                 } catch (Exception e) {
                     ContentValues cv = new ContentValues();
                     cv.put("zaman", t); cv.put("urun_id", uid); cv.put("url", url);
@@ -183,6 +190,7 @@ public class Scanner {
                 }
             }
         } finally {
+            wf.close();
             lastScan = t;
             Store.prefs(ctx).edit().putString("son_tarama", t).apply();
             running = false;

@@ -1,0 +1,107 @@
+<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Buybox Takip</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1c2230;--mut:#6b7385;--line:#e6e9ee;--acc:#f27a1a;--bad:#c0392b;--good:#1e8e4e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{position:sticky;top:0;z-index:3;background:#fff;border-bottom:1px solid var(--line);padding:12px 14px 10px}
+.top{display:flex;align-items:center;gap:10px}
+h1{font-size:17px;margin:0;flex:1}h1 b{color:var(--acc)}
+.st{color:var(--mut);font-size:12.5px;margin-top:3px}
+button{background:var(--ink);color:#fff;border:0;border-radius:9px;padding:9px 14px;font:inherit;font-size:14px}
+button.sec{background:#fff;color:var(--ink);border:1px solid var(--line)}
+button:active{opacity:.7}
+.tabs{display:flex;gap:6px;margin-top:10px}
+.tabs button{flex:1;background:#f0f1f4;color:var(--mut);padding:7px}
+.tabs button.on{background:var(--ink);color:#fff}
+main{padding:12px 12px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 13px;margin-bottom:10px}
+.card.mine{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.card.new{animation:fl 2.5s}@keyframes fl{0%{background:#fff1c2}100%{background:#fff}}
+.nm{font-weight:600;font-size:14.5px;line-height:1.3}
+.sub{color:var(--mut);font-size:12px;margin-top:2px}
+.bb{display:flex;align-items:flex-end;justify-content:space-between;margin-top:10px;gap:10px}
+.price{font-size:22px;font-weight:750;font-variant-numeric:tabular-nums}
+.old{font-size:12px;color:var(--mut);text-decoration:line-through}
+.tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:#eef0f4;margin:2px 3px 2px 0;white-space:nowrap}
+.tag.me{background:var(--acc);color:#fff}
+.seller{font-size:13px}
+.rival{font-size:12.5px;color:var(--mut);margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.rival b{color:var(--ink)}
+.more{margin-top:6px}
+.foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+.err{color:var(--bad);font-size:12px;margin-top:6px}
+.x{background:none;color:var(--mut);padding:4px 6px;font-size:13px}
+.ev{padding:8px 0;border-bottom:1px dashed var(--line);font-size:13.5px}.ev:last-child{border:0}
+label{display:block;margin:10px 0 4px;font-size:12.5px;color:var(--mut)}
+input[type=text],input[type=number]{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;font:inherit;background:#fff}
+.chk{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:14px}
+.row{display:flex;gap:8px;margin-top:12px}.row>*{flex:1}
+.msg{font-size:13px;color:var(--mut);margin-top:8px}
+.hint{font-size:12px;color:var(--mut);margin-top:10px;line-height:1.5}
+.hide{display:none}
+</style></head><body>
+<header>
+ <div class="top"><h1><b>●</b> RainPoint Buybox</h1><button onclick="Android.scanNow()">Tara</button></div>
+ <div class="st" id="st">yükleniyor…</div>
+ <div class="tabs"><button class="on" data-t="p">Ürünler</button><button data-t="e">Değişiklikler</button><button data-t="a">Ayarlar</button></div>
+</header>
+<main>
+ <section id="p"><div id="list"></div></section>
+ <section id="e" class="hide"><div class="card" id="ev">Henüz değişiklik yok.</div></section>
+ <section id="a" class="hide">
+  <div class="card">
+   <b>Ürün ekle</b>
+   <label>Trendyol ürün linki</label><input type="text" id="url" placeholder="https://www.trendyol.com/...-p-123456">
+   <div class="row"><button onclick="ekle()">Ekle</button></div><div class="msg" id="em"></div>
+  </div>
+  <div class="card">
+   <b>Ayarlar</b>
+   <label>Tarama aralığı (dakika)</label><input type="number" id="ar" min="1" step="1" inputmode="numeric">
+   <label>Benim mağazam (buybox kaybında uyarı)</label><input type="text" id="mm" placeholder="Mağaza adınız">
+   <label class="chk"><input type="checkbox" id="mb"> Telefon bildirimi</label>
+   <label>Telegram bot token (isteğe bağlı)</label><input type="text" id="tt">
+   <label>Telegram chat id</label><input type="text" id="tc">
+   <div class="row"><button onclick="kaydet()">Kaydet</button><button class="sec" onclick="Android.testNotify()">Test bildirimi</button></div>
+   <div class="row"><button class="sec" onclick="Android.exportCsv()">Geçmişi CSV olarak indir</button></div>
+   <div class="hint">Uygulama açıkken seçtiğiniz aralıkta tarar. Kapalıyken Android en sık 15 dakikada bir taramaya izin verir. Kesintisiz takip için telefon ayarlarından bu uygulamanın pil optimizasyonunu kapatın.</div>
+  </div>
+ </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const tl=v=>v==null?'-':Number(v).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+' TL';
+const esc=s=>(s??'').toString().replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let prev={},filled=false;
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));['p','e','a'].forEach(t=>$(t).classList.toggle('hide',t!==b.dataset.t))});
+function spark(p){if(p.length<2)return'<span class="sub">geçmiş birikiyor</span>';const w=120,h=30,mn=Math.min(...p),mx=Math.max(...p),r=mx-mn||1;
+ const pts=p.map((v,i)=>[(i/(p.length-1))*w,h-3-((v-mn)/r)*(h-6)]);
+ return `<svg width="${w}" height="${h}"><polyline fill="none" stroke="#f27a1a" stroke-width="1.7" points="${pts.map(q=>q.map(n=>n.toFixed(1)).join(',')).join(' ')}"/><circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="2.6" fill="#f27a1a"/></svg>`}
+function load(){
+ let d;try{d=JSON.parse(Android.data())}catch(e){$('st').textContent='Hata: '+e;return}
+ if(d.hata){$('st').textContent='Hata: '+d.hata;return}
+ const me=(d.ayarlar.benim_magazam||'').trim().toLowerCase();
+ $('st').textContent=(d.taraniyor?'Taranıyor… · ':'')+'Son tarama: '+(d.son_tarama||'henüz yok');
+ $('list').innerHTML=d.urunler.map(u=>{
+  const sig=u.satici+'|'+u.fiyat,ch=prev[u.urun_id]&&prev[u.urun_id]!==sig;prev[u.urun_id]=sig;
+  const isMe=me&&(u.satici||'').toLowerCase()===me;const r=u.diger[0];
+  const diff=r&&r.fiyat!=null&&u.fiyat!=null?r.fiyat-u.fiyat:null;
+  return `<div class="card ${ch?'new':''} ${isMe?'mine':''}">
+   <div class="nm" onclick="Android.open('${esc(u.url)}')">${esc(u.ad||('Ürün '+u.urun_id))}</div>
+   <div class="sub">${esc(u.kod||'')}${u.stok===0?' · <b style="color:#c0392b">stok yok</b>':''}${u.son_degisim?' · son değişim '+esc(u.son_degisim.slice(5,16)):''}</div>
+   <div class="bb"><div><div class="sub">Buybox</div><div class="price">${tl(u.fiyat)}</div>${u.liste_fiyat&&u.liste_fiyat>u.fiyat?`<div class="old">${tl(u.liste_fiyat)}</div>`:''}
+    <span class="tag ${isMe?'me':''}">${esc(u.satici||'-')}</span></div><div>${spark(u.gecmis||[])}<div class="sub" style="text-align:right">${u.min!=null?'min '+tl(u.min):''}</div></div></div>
+   <div class="rival">${r?`En yakın rakip: <b>${esc(r.satici)}</b> ${tl(r.fiyat)}${diff!=null?` <span>(+${tl(diff)})</span>`:''}`:'Başka satıcı yok'}
+    ${u.diger.length>1?`<div class="more">${u.diger.slice(1).map(o=>`<span class="tag ${me&&(o.satici||'').toLowerCase()===me?'me':''}">${esc(o.satici)}: ${tl(o.fiyat)}</span>`).join('')}</div>`:''}</div>
+   ${u.hata?`<div class="err">Son deneme hatası: ${esc(u.hata)}</div>`:''}
+   <div class="foot"><span class="sub">${u.zaman?'güncellendi '+esc(u.zaman.slice(11,16)):'henüz taranmadı'}</span><button class="x" onclick="sil('${u.urun_id}')">Takipten çıkar</button></div>
+  </div>`}).join('')||'<div class="card">Takip edilen ürün yok. Ayarlar sekmesinden ekleyin.</div>';
+ $('ev').innerHTML=d.olaylar.length?d.olaylar.map(e=>`<div class="ev"><span class="sub">${esc(e.zaman.slice(5,16))}</span> · <b>${esc((e.ad||'').slice(0,50))}</b><br>${esc(e.mesaj)}</div>`).join(''):'Henüz değişiklik yok.';
+ if(!filled){const a=d.ayarlar;$('ar').value=a.aralik_dakika;$('mm').value=a.benim_magazam||'';$('mb').checked=!!a.bildirim;$('tt').value=a.telegram_bot_token||'';$('tc').value=a.telegram_chat_id||'';filled=true}
+}
+function sil(id){if(confirm('Bu ürün takipten çıkarılsın mı?'))Android.remove(id)}
+function ekle(){const e=Android.add($('url').value);$('em').textContent=e||'Eklendi, birkaç saniye içinde taranacak.';if(!e){$('url').value='';setTimeout(load,300)}}
+function kaydet(){Android.saveSettings(JSON.stringify({aralik_dakika:+$('ar').value||15,benim_magazam:$('mm').value,bildirim:$('mb').checked,telegram_bot_token:$('tt').value,telegram_chat_id:$('tc').value}))}
+load();setInterval(load,10000);
+</script></body></html>

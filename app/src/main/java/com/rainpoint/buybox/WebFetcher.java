@@ -43,6 +43,8 @@ public class WebFetcher {
             WebSettings s = web.getSettings();
             s.setJavaScriptEnabled(true);
             s.setDomStorageEnabled(true);
+            // Bilgisayar tarayıcısı gibi görün: Trendyol telefona farklı yapıda mobil sayfa gönderiyor
+            s.setUserAgentString("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
             s.setLoadsImagesAutomatically(false);
             s.setBlockNetworkImage(true);
             s.setMediaPlaybackRequiresUserGesture(true);
@@ -94,10 +96,18 @@ public class WebFetcher {
     String fetchProps(String url, long productId) throws Exception {
         status = "başlamadı";
         runOnMain(() -> { web.loadUrl(url); return null; });
-        String js = "(function(){try{var p=window['__envoy__SHARED_PROPS'];" +
-                "if(p&&p.product&&String(p.product.id)==='" + productId + "')return JSON.stringify(p);" +
-                "var t=(document.title||'')+' '+((document.body&&document.body.innerText)||'').slice(0,200);" +
-                "return 'WAIT:'+t;}catch(e){return 'WAIT:'+e}})()";
+        String js = "(function(){try{var id='" + productId + "';" +
+                "function ok(o){return o&&o.product&&String(o.product.id)===id&&o.product.merchantListing}" +
+                "var p=window['__envoy__SHARED_PROPS'];if(ok(p))return JSON.stringify({product:p.product});" +
+                "var ks=Object.keys(window).filter(function(k){return /PROPS|STATE|DATA/i.test(k)});" +
+                "for(var i=0;i<ks.length;i++){try{var o=window[ks[i]];if(ok(o))return JSON.stringify({product:o.product});" +
+                "if(o&&ok(o.props))return JSON.stringify({product:o.props.product});}catch(e){}}" +
+                "var sc=document.querySelectorAll('script');for(var j=0;j<sc.length;j++){var t=sc[j].textContent||'';" +
+                "var a=t.indexOf('{\\\"product\\\":{\\\"id\\\":'+id);if(a>=0&&t.indexOf('merchantListing')>0){" +
+                "var d=0,b=a;for(;b<t.length;b++){var c=t[b];if(c=='\\\"'){b++;while(b<t.length&&t[b]!='\\\"'){if(t[b]=='\\\\')b++;b++}}" +
+                "else if(c=='{')d++;else if(c=='}'){d--;if(d==0)break}}" +
+                "try{var q=JSON.parse(t.slice(a,b+1));if(ok(q))return JSON.stringify({product:q.product});}catch(e){}}}" +
+                "return 'WAIT:'+document.title+' | anahtarlar: '+ks.slice(0,12).join(',');}catch(e){return 'WAIT:'+e}})()";
         String last = "";
         int max = Store.prefs(ctx).getBoolean("tarayici_goster", false) ? 120 : 40;
         int nulls = 0;
@@ -110,7 +120,7 @@ public class WebFetcher {
             last = val.length() > 5 ? val.substring(5) : "";
         }
         String txt = last.trim().replaceAll("\\s+", " ");
-        if (txt.length() > 120) txt = txt.substring(0, 120);
+        if (txt.length() > 260) txt = txt.substring(0, 260);
         throw new Exception("Sayfa " + max + " sn içinde okunamadı. Durum: " + status
                 + (txt.isEmpty() ? "" : " · Sayfada: " + txt)
                 + (nulls > 0 ? " · JS yanıtsız: " + nulls : ""));

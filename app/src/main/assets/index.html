@@ -61,6 +61,8 @@ input[type=text],input[type=number]{width:100%;padding:10px;border:1px solid var
    <label>Tarama aralığı (dakika)</label><input type="number" id="ar" min="1" step="1" inputmode="numeric">
    <label>Benim mağazam (buybox kaybında uyarı)</label><input type="text" id="mm" placeholder="Mağaza adınız">
    <label class="chk"><input type="checkbox" id="mb"> Telefon bildirimi</label>
+   <label class="chk"><input type="checkbox" id="tg"> Tarayıcıyı göster (sorun giderme)</label>
+   <div class="hint" style="margin-top:2px">Açıkken tarama sırasında Trendyol sayfası ekranın alt yarısında görünür. "İnsan olduğunuzu doğrulayın" gibi bir kutu çıkarsa dokunup geçin; sonraki taramalar kendiliğinden çalışır.</div>
    <label>Telegram bot token (isteğe bağlı)</label><input type="text" id="tt">
    <label>Telegram chat id</label><input type="text" id="tc">
    <div class="row"><button onclick="kaydet()">Kaydet</button><button class="sec" onclick="Android.testNotify()">Test bildirimi</button></div>
@@ -98,10 +100,10 @@ function load(){
    <div class="foot"><span class="sub">${u.zaman?'güncellendi '+esc(u.zaman.slice(11,16)):'henüz taranmadı'}</span><button class="x" onclick="sil('${u.urun_id}')">Takipten çıkar</button></div>
   </div>`}).join('')||'<div class="card">Takip edilen ürün yok. Ayarlar sekmesinden ekleyin.</div>';
  $('ev').innerHTML=d.olaylar.length?d.olaylar.map(e=>`<div class="ev"><span class="sub">${esc(e.zaman.slice(5,16))}</span> · <b>${esc((e.ad||'').slice(0,50))}</b><br>${esc(e.mesaj)}</div>`).join(''):'Henüz değişiklik yok.';
- if(!filled){const a=d.ayarlar;$('ar').value=a.aralik_dakika;$('mm').value=a.benim_magazam||'';$('mb').checked=!!a.bildirim;$('tt').value=a.telegram_bot_token||'';$('tc').value=a.telegram_chat_id||'';filled=true}
+ if(!filled){const a=d.ayarlar;$('ar').value=a.aralik_dakika;$('mm').value=a.benim_magazam||'';$('mb').checked=!!a.bildirim;$('tt').value=a.telegram_bot_token||'';$('tc').value=a.telegram_chat_id||'';$('tg').checked=!!a.tarayici_goster;filled=true}
 }
 function sil(id){if(confirm('Bu ürün takipten çıkarılsın mı?'))Android.remove(id)}
 function ekle(){const e=Android.add($('url').value);$('em').textContent=e||'Eklendi, birkaç saniye içinde taranacak.';if(!e){$('url').value='';setTimeout(load,300)}}
-function kaydet(){Android.saveSettings(JSON.stringify({aralik_dakika:+$('ar').value||15,benim_magazam:$('mm').value,bildirim:$('mb').checked,telegram_bot_token:$('tt').value,telegram_chat_id:$('tc').value}))}
+function kaydet(){Android.saveSettings(JSON.stringify({aralik_dakika:+$('ar').value||15,benim_magazam:$('mm').value,bildirim:$('mb').checked,telegram_bot_token:$('tt').value,telegram_chat_id:$('tc').value,tarayici_goster:$('tg').checked}))}
 load();setInterval(load,10000);
 </script></body></html>

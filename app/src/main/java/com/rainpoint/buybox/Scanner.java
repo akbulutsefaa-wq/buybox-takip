@@ -296,6 +296,7 @@ public class Scanner {
             ay.put("bildirim", Store.notifyOn(ctx));
             ay.put("telegram_bot_token", Store.tgToken(ctx));
             ay.put("telegram_chat_id", Store.tgChat(ctx));
+            ay.put("tarayici_goster", Store.prefs(ctx).getBoolean("tarayici_goster", false));
             JSONObject d = new JSONObject();
             d.put("urunler", rows); d.put("olaylar", ev); d.put("ayarlar", ay);
             d.put("taraniyor", running);

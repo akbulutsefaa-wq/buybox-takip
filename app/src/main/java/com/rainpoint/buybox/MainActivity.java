@@ -14,6 +14,7 @@ import android.provider.MediaStore;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import org.json.JSONObject;
@@ -29,6 +30,8 @@ import java.util.regex.Pattern;
 public class MainActivity extends Activity {
 
     private WebView web;
+    static volatile MainActivity current;
+    FrameLayout root;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean visible = false;
 
@@ -49,7 +52,10 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         web.addJavascriptInterface(new Bridge(), "Android");
         web.loadUrl("file:///android_asset/index.html");
-        setContentView(web);
+        root = new FrameLayout(this);
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
+        current = this;
 
         Scanner.ensureChannel(this);
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -57,6 +63,11 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         }
         ScanJob.schedule(this);
+    }
+
+    @Override protected void onDestroy() {
+        if (current == this) current = null;
+        super.onDestroy();
     }
 
     @Override protected void onResume() {
@@ -128,6 +139,7 @@ public class MainActivity extends Activity {
                         .putBoolean("bildirim", o.optBoolean("bildirim", true))
                         .putString("telegram_bot_token", o.optString("telegram_bot_token", ""))
                         .putString("telegram_chat_id", o.optString("telegram_chat_id", ""))
+                        .putBoolean("tarayici_goster", o.optBoolean("tarayici_goster", false))
                         .apply();
                 ScanJob.schedule(getApplicationContext());
                 handler.removeCallbacks(loop);

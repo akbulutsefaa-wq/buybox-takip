@@ -2,76 +2,106 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Buybox Takip</title>
 <style>
-:root{--bg:#f4f5f7;--card:#fff;--ink:#1c2230;--mut:#6b7385;--line:#e6e9ee;--acc:#f27a1a;--bad:#c0392b;--good:#1e8e4e}
+:root{--bg:#eef0f4;--card:#fff;--ink:#141a26;--mut:#687183;--line:#e3e6ec;--ty:#f27a1a;--tyb:#fff3e8;--hb:#2563eb;--hbb:#eaf1ff;--good:#16a34a;--goodb:#e8f7ee;--bad:#dc2626;--badb:#fdecec}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;font:15px/1.45 system-ui,-apple-system,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-header{position:sticky;top:0;z-index:3;background:#fff;border-bottom:1px solid var(--line);padding:12px 14px 10px}
+body{margin:0;font:15px/1.4 system-ui,-apple-system,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{position:sticky;top:0;z-index:3;background:var(--ink);color:#fff;padding:14px 14px 12px}
 .top{display:flex;align-items:center;gap:10px}
-h1{font-size:17px;margin:0;flex:1}h1 b{color:var(--acc)}
-.st{color:var(--mut);font-size:12.5px;margin-top:3px}
-button{background:var(--ink);color:#fff;border:0;border-radius:9px;padding:9px 14px;font:inherit;font-size:14px}
-button.sec{background:#fff;color:var(--ink);border:1px solid var(--line)}
+h1{font-size:18px;margin:0;flex:1;letter-spacing:-.2px}
+.st{color:#aab3c5;font-size:12.5px;margin-top:3px}
+.st .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#4ade80;margin-right:5px;vertical-align:1px}
+.st .dot.run{background:#facc15;animation:bl 1s infinite}@keyframes bl{50%{opacity:.3}}
+button{background:var(--ink);color:#fff;border:0;border-radius:10px;padding:9px 14px;font:inherit;font-size:14px;font-weight:600}
 button:active{opacity:.7}
-.tabs{display:flex;gap:6px;margin-top:10px}
-.tabs button{flex:1;background:#f0f1f4;color:var(--mut);padding:7px}
-.tabs button.on{background:var(--ink);color:#fff}
+.scan{background:#fff;color:var(--ink)}
+.tabs{display:flex;gap:4px;margin-top:12px;background:rgba(255,255,255,.08);padding:3px;border-radius:11px}
+.tabs button{flex:1;background:transparent;color:#aab3c5;padding:7px;font-weight:500}
+.tabs button.on{background:#fff;color:var(--ink);font-weight:600}
 main{padding:12px 12px 40px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 13px;margin-bottom:10px}
-.card.mine{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
-.card.new{animation:fl 2.5s}@keyframes fl{0%{background:#fff1c2}100%{background:#fff}}
-.nm{font-weight:600;font-size:14.5px;line-height:1.3}
-.sub{color:var(--mut);font-size:12px;margin-top:2px}
-.bb{display:flex;align-items:flex-end;justify-content:space-between;margin-top:10px;gap:10px}
-.price{font-size:22px;font-weight:750;font-variant-numeric:tabular-nums}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.sum div{background:#fff;border-radius:12px;padding:9px 10px;border:1px solid var(--line)}
+.sum b{display:block;font-size:19px}.sum span{font-size:11.5px;color:var(--mut)}
+.flt{display:flex;gap:6px;margin-bottom:12px}
+.flt button{flex:1;background:#fff;color:var(--mut);border:1.5px solid var(--line);padding:7px 6px;font-size:13px}
+.flt button.on{color:#fff;border-color:var(--ink);background:var(--ink)}
+.flt button.ty.on{background:var(--ty);border-color:var(--ty)}.flt button.hb.on{background:var(--hb);border-color:var(--hb)}
+.sec{display:flex;align-items:center;gap:8px;margin:16px 2px 8px;font-weight:700;font-size:14px}
+.sec i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.sec small{color:var(--mut);font-weight:500}
+.card{display:flex;gap:12px;background:var(--card);border-radius:14px;padding:12px;margin-bottom:10px;border:1px solid var(--line);border-left:5px solid var(--c);position:relative}
+.card.ty{--c:var(--ty);--cb:var(--tyb)}.card.hb{--c:var(--hb);--cb:var(--hbb)}
+.card.new{animation:fl 2.5s}@keyframes fl{0%{background:#fff6cc}100%{background:#fff}}
+.img{width:84px;height:84px;flex:none;border-radius:10px;background:#fff center/contain no-repeat;border:1px solid var(--line)}
+.img.none{background:var(--cb);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--mut);text-align:center}
+.body{flex:1;min-width:0}
+.meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.chip{font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;background:var(--c);color:#fff}
+.model{font-size:12px;font-weight:700;color:var(--c);background:var(--cb);padding:2px 7px;border-radius:6px}
+.nm{font-size:13px;color:#3a4252;margin-top:5px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pr{display:flex;align-items:baseline;gap:8px;margin-top:6px;flex-wrap:wrap}
+.price{font-size:21px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+.dl{font-size:12px;font-weight:700;padding:1px 6px;border-radius:6px}
+.dl.up{color:var(--bad);background:var(--badb)}.dl.dn{color:var(--good);background:var(--goodb)}
 .old{font-size:12px;color:var(--mut);text-decoration:line-through}
-.tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:#eef0f4;margin:2px 3px 2px 0;white-space:nowrap}
-.tag.me{background:var(--acc);color:#fff}
-.seller{font-size:13px}
+.sel{margin-top:4px;font-size:13px}.sel b{font-weight:700}
+.mine{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:6px;margin-top:6px}
+.mine.ok{background:var(--goodb);color:var(--good)}.mine.no{background:var(--badb);color:var(--bad)}
 .rival{font-size:12.5px;color:var(--mut);margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
 .rival b{color:var(--ink)}
-.more{margin-top:6px}
-.foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
-.err{color:var(--bad);font-size:12px;margin-top:6px}
-.x{background:none;color:var(--mut);padding:4px 6px;font-size:13px}
-.ev{padding:8px 0;border-bottom:1px dashed var(--line);font-size:13.5px}.ev:last-child{border:0}
+.tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11.5px;background:#f0f2f6;margin:4px 4px 0 0;white-space:nowrap}
+.tag.me{background:var(--good);color:#fff}
+.foot{display:flex;justify-content:space-between;align-items:center;margin-top:6px}
+.small{color:var(--mut);font-size:11.5px}
+.err{color:var(--bad);font-size:12px;margin-top:6px;background:var(--badb);padding:6px 8px;border-radius:8px}
+.x{background:none;color:var(--mut);padding:2px 0;font-size:12px;font-weight:500}
+.ev{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px}.ev:last-child{border:0}
+.ev .bar{width:4px;border-radius:2px;flex:none}
+.box{background:#fff;border-radius:14px;padding:14px;border:1px solid var(--line);margin-bottom:12px}
 label{display:block;margin:10px 0 4px;font-size:12.5px;color:var(--mut)}
-input[type=text],input[type=number]{width:100%;padding:10px;border:1px solid var(--line);border-radius:9px;font:inherit;background:#fff}
+input[type=text],input[type=number]{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff}
 .chk{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:14px}
 .row{display:flex;gap:8px;margin-top:12px}.row>*{flex:1}
+.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
 .msg{font-size:13px;color:var(--mut);margin-top:8px}
 .hint{font-size:12px;color:var(--mut);margin-top:10px;line-height:1.5}
 .hide{display:none}
-.site{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:5px;margin-right:6px;vertical-align:1px;color:#fff}
-.site.ty{background:#f27a1a}.site.hb{background:#ff6000;background:linear-gradient(90deg,#ff6000,#ff8a00)}
-.flt{display:flex;gap:6px;margin:0 0 10px}.flt button{flex:1;padding:6px;font-size:13px;background:#fff;color:var(--mut);border:1px solid var(--line)}
-.flt button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.grid .card:last-child{margin-bottom:0}
+body.desk .mob{display:none}
+@media(min-width:900px){main{max-width:1500px;margin:0 auto;padding:18px 22px 40px}header{padding:16px 22px 12px}
+ .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:12px}.grid .card{margin:0}
+ .img{width:110px;height:110px}.sum{grid-template-columns:repeat(3,220px)}.flt{max-width:520px}
+ #a{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}#e .box{max-width:900px}}
 </style></head><body>
 <header>
- <div class="top"><h1><b>●</b> RainPoint Buybox</h1><button onclick="Android.scanNow()">Tara</button></div>
+ <div class="top"><h1>RainPoint Buybox</h1><button class="scan" onclick="Android.scanNow()">↻ Tara</button></div>
  <div class="st" id="st">yükleniyor…</div>
  <div class="tabs"><button class="on" data-t="p">Ürünler</button><button data-t="e">Değişiklikler</button><button data-t="a">Ayarlar</button></div>
 </header>
 <main>
- <section id="p"><div class="flt"><button class="on" data-f="">Tümü</button><button data-f="Trendyol">Trendyol</button><button data-f="Hepsiburada">Hepsiburada</button></div><div id="list"></div></section>
- <section id="e" class="hide"><div class="card" id="ev">Henüz değişiklik yok.</div></section>
+ <section id="p">
+  <div class="sum" id="sum"></div>
+  <div class="flt"><button class="on" data-f="">Tümü</button><button class="ty" data-f="Trendyol">Trendyol</button><button class="hb" data-f="Hepsiburada">Hepsiburada</button></div>
+  <div id="list"></div>
+ </section>
+ <section id="e" class="hide"><div class="box" id="ev">Henüz değişiklik yok.</div></section>
  <section id="a" class="hide">
-  <div class="card">
+  <div class="box">
    <b>Ürün ekle</b>
-   <label>Trendyol ya da Hepsiburada ürün linki</label><input type="text" id="url" placeholder="Trendyol ya da Hepsiburada ürün linki">
+   <label>Trendyol ya da Hepsiburada ürün linki</label><input type="text" id="url" placeholder="https://…">
    <div class="row"><button onclick="ekle()">Ekle</button></div><div class="msg" id="em"></div>
   </div>
-  <div class="card">
+  <div class="box">
    <b>Ayarlar</b>
    <label>Tarama aralığı (dakika)</label><input type="number" id="ar" min="1" step="1" inputmode="numeric">
    <label>Benim mağazam (buybox kaybında uyarı)</label><input type="text" id="mm" placeholder="Mağaza adınız">
-   <label class="chk"><input type="checkbox" id="mb"> Telefon bildirimi</label>
-   <label class="chk"><input type="checkbox" id="tg"> Tarayıcıyı göster (sorun giderme)</label>
-   <div class="hint" style="margin-top:2px">Açıkken tarama sırasında Trendyol sayfası ekranın alt yarısında görünür. "İnsan olduğunuzu doğrulayın" gibi bir kutu çıkarsa dokunup geçin; sonraki taramalar kendiliğinden çalışır.</div>
+   <label class="chk"><input type="checkbox" id="mb"> Bildirim göster</label>
+   <label class="chk mob"><input type="checkbox" id="tg"> Tarayıcıyı göster (sorun giderme)</label>
+   <div class="hint mob" style="margin-top:2px">Açıkken tarama sırasında site ekranın alt yarısında görünür. "İnsan olduğunuzu doğrulayın" gibi bir kutu çıkarsa dokunup geçin.</div>
    <label>Telegram bot token (isteğe bağlı)</label><input type="text" id="tt">
    <label>Telegram chat id</label><input type="text" id="tc">
-   <div class="row"><button onclick="kaydet()">Kaydet</button><button class="sec" onclick="Android.testNotify()">Test bildirimi</button></div>
-   <div class="row"><button class="sec" onclick="Android.exportCsv()">Geçmişi CSV olarak indir</button></div>
-   <div class="hint">Uygulama açıkken seçtiğiniz aralıkta tarar. Kapalıyken Android en sık 15 dakikada bir taramaya izin verir. Kesintisiz takip için telefon ayarlarından bu uygulamanın pil optimizasyonunu kapatın.</div>
+   <div class="row"><button onclick="kaydet()">Kaydet</button><button class="ghost" onclick="Android.testNotify()">Test bildirimi</button></div>
+   <div class="row"><button class="ghost" onclick="Android.exportCsv()">Geçmişi CSV olarak indir</button></div>
+   <div class="hint mob">Uygulama açıkken seçtiğiniz aralıkta tarar. Kapalıyken Android en sık 15 dakikada bir taramaya izin verir. Kesintisiz takip için telefon ayarlarından bu uygulamanın pil optimizasyonunu kapatın.</div>
   </div>
  </section>
 </main>
@@ -79,32 +109,47 @@ input[type=text],input[type=number]{width:100%;padding:10px;border:1px solid var
 const $=id=>document.getElementById(id);
 const tl=v=>v==null?'-':Number(v).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+' TL';
 const esc=s=>(s??'').toString().replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const model=u=>{const m=(u.ad||'').match(/\b(ITV|HTV|HCT|ITC)[\s-]?\d+[A-Z]*\b/i);if(m)return m[0].replace(/\s|-/g,'').toUpperCase();
+ const n=(u.ad||'').toLowerCase();if(n.includes('analog'))return 'Analog';if(/4[\s-]?çıkış/.test(n))return '4 çıkışlı';if(/2[\s-]?çıkış/.test(n))return '2 çıkışlı';if(n.includes('musluk tipi'))return 'Musluk tipi';return u.kod||''};
 let prev={},filled=false,flt='';
-document.querySelectorAll('.flt button').forEach(b=>b.onclick=()=>{flt=b.dataset.f;document.querySelectorAll('.flt button').forEach(x=>x.classList.toggle('on',x===b));load()});
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));['p','e','a'].forEach(t=>$(t).classList.toggle('hide',t!==b.dataset.t))});
-function spark(p){if(p.length<2)return'<span class="sub">geçmiş birikiyor</span>';const w=120,h=30,mn=Math.min(...p),mx=Math.max(...p),r=mx-mn||1;
- const pts=p.map((v,i)=>[(i/(p.length-1))*w,h-3-((v-mn)/r)*(h-6)]);
- return `<svg width="${w}" height="${h}"><polyline fill="none" stroke="#f27a1a" stroke-width="1.7" points="${pts.map(q=>q.map(n=>n.toFixed(1)).join(',')).join(' ')}"/><circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="2.6" fill="#f27a1a"/></svg>`}
+document.querySelectorAll('.flt button').forEach(b=>b.onclick=()=>{flt=b.dataset.f;document.querySelectorAll('.flt button').forEach(x=>x.classList.toggle('on',x===b));load()});
+function delta(h){if(!h||h.length<2)return'';const a=h[h.length-1];let i=h.length-2;while(i>=0&&h[i]===a)i--;if(i<0)return'';const d=a-h[i];
+ return `<span class="dl ${d>0?'up':'dn'}">${d>0?'▲':'▼'} ${tl(Math.abs(d)).replace(' TL','')}</span>`}
+function card(u,me){
+ const sig=u.satici+'|'+u.fiyat,ch=prev[u.urun_id]&&prev[u.urun_id]!==sig;prev[u.urun_id]=sig;
+ const hb=u.site==='Hepsiburada',isMe=me&&(u.satici||'').toLowerCase()===me,meIn=me&&u.diger.some(o=>(o.satici||'').toLowerCase()===me);
+ const r=u.diger[0],diff=r&&r.fiyat!=null&&u.fiyat!=null?r.fiyat-u.fiyat:null;
+ return `<div class="card ${hb?'hb':'ty'} ${ch?'new':''}">
+  ${u.gorsel?`<div class="img" style="background-image:url('${esc(u.gorsel)}')" onclick="Android.open('${esc(u.url)}')"></div>`:`<div class="img none">görsel<br>bekleniyor</div>`}
+  <div class="body">
+   <div class="meta"><span class="chip">${hb?'Hepsiburada':'Trendyol'}</span>${model(u)?`<span class="model">${esc(model(u))}</span>`:''}${u.stok===0?'<span class="dl up">stok yok</span>':''}</div>
+   <div class="nm" onclick="Android.open('${esc(u.url)}')">${esc(u.ad||'Henüz taranmadı')}</div>
+   <div class="pr"><span class="price">${tl(u.fiyat)}</span>${delta(u.gecmis)}${u.liste_fiyat&&u.liste_fiyat>u.fiyat?`<span class="old">${tl(u.liste_fiyat)}</span>`:''}</div>
+   <div class="sel">Buybox: <b>${esc(u.satici||'-')}</b></div>
+   ${isMe?'<span class="mine ok">✓ Buybox sizde</span>':meIn?'<span class="mine no">✕ Buybox rakipte</span>':''}
+   <div class="rival">${r?`En yakın rakip: <b>${esc(r.satici)}</b> ${tl(r.fiyat)}${diff!=null?` (${diff>=0?'+':''}${tl(diff)})`:''}`:'Başka satıcı yok'}
+    ${u.diger.length>1?`<div>${u.diger.slice(1).map(o=>`<span class="tag ${me&&(o.satici||'').toLowerCase()===me?'me':''}">${esc(o.satici)}: ${tl(o.fiyat)}</span>`).join('')}</div>`:''}</div>
+   ${u.hata?`<div class="err">Son deneme hatası: ${esc(u.hata)}</div>`:''}
+   <div class="foot"><span class="small">${u.zaman?'güncellendi '+esc(u.zaman.slice(11,16)):'henüz taranmadı'}${u.min!=null?' · en düşük '+tl(u.min):''}</span><button class="x" onclick="sil('${esc(u.urun_id)}')">Çıkar</button></div>
+  </div></div>`}
 function load(){
  let d;try{d=JSON.parse(Android.data())}catch(e){$('st').textContent='Hata: '+e;return}
  if(d.hata){$('st').textContent='Hata: '+d.hata;return}
  const me=(d.ayarlar.benim_magazam||'').trim().toLowerCase();
- $('st').textContent=(d.taraniyor?'Taranıyor… · ':'')+'Son tarama: '+(d.son_tarama||'henüz yok');
- $('list').innerHTML=d.urunler.filter(u=>!flt||u.site===flt).map(u=>{
-  const sig=u.satici+'|'+u.fiyat,ch=prev[u.urun_id]&&prev[u.urun_id]!==sig;prev[u.urun_id]=sig;
-  const isMe=me&&(u.satici||'').toLowerCase()===me;const r=u.diger[0];
-  const diff=r&&r.fiyat!=null&&u.fiyat!=null?r.fiyat-u.fiyat:null;
-  return `<div class="card ${ch?'new':''} ${isMe?'mine':''}">
-   <div class="nm" onclick="Android.open('${esc(u.url)}')"><span class="site ${u.site==='Hepsiburada'?'hb':'ty'}">${u.site==='Hepsiburada'?'HB':'TY'}</span>${esc(u.ad||('Ürün '+u.urun_id))}</div>
-   <div class="sub">${esc(u.kod||'')}${u.stok===0?' · <b style="color:#c0392b">stok yok</b>':''}${u.son_degisim?' · son değişim '+esc(u.son_degisim.slice(5,16)):''}</div>
-   <div class="bb"><div><div class="sub">Buybox</div><div class="price">${tl(u.fiyat)}</div>${u.liste_fiyat&&u.liste_fiyat>u.fiyat?`<div class="old">${tl(u.liste_fiyat)}</div>`:''}
-    <span class="tag ${isMe?'me':''}">${esc(u.satici||'-')}</span></div><div>${spark(u.gecmis||[])}<div class="sub" style="text-align:right">${u.min!=null?'min '+tl(u.min):''}</div></div></div>
-   <div class="rival">${r?`En yakın rakip: <b>${esc(r.satici)}</b> ${tl(r.fiyat)}${diff!=null?` <span>(+${tl(diff)})</span>`:''}`:'Başka satıcı yok'}
-    ${u.diger.length>1?`<div class="more">${u.diger.slice(1).map(o=>`<span class="tag ${me&&(o.satici||'').toLowerCase()===me?'me':''}">${esc(o.satici)}: ${tl(o.fiyat)}</span>`).join('')}</div>`:''}</div>
-   ${u.hata?`<div class="err">Son deneme hatası: ${esc(u.hata)}</div>`:''}
-   <div class="foot"><span class="sub">${u.zaman?'güncellendi '+esc(u.zaman.slice(11,16)):'henüz taranmadı'}</span><button class="x" onclick="sil('${u.urun_id}')">Takipten çıkar</button></div>
-  </div>`}).join('')||'<div class="card">Takip edilen ürün yok. Ayarlar sekmesinden ekleyin.</div>';
- $('ev').innerHTML=d.olaylar.length?d.olaylar.map(e=>`<div class="ev"><span class="sub">${esc(e.zaman.slice(5,16))}</span> · <b>${esc((e.ad||'').slice(0,50))}</b><br>${esc(e.mesaj)}</div>`).join(''):'Henüz değişiklik yok.';
+ $('st').innerHTML=`<span class="dot ${d.taraniyor?'run':''}"></span>`+(d.taraniyor?'Taranıyor… · ':'')+'Son tarama: '+(d.son_tarama?esc(d.son_tarama.slice(5,16)):'henüz yok');
+ const all=d.urunler,ok=all.filter(u=>u.fiyat!=null),err=all.filter(u=>u.hata).length;
+ const today=new Date().toISOString().slice(0,10),chg=d.olaylar.filter(e=>(e.zaman||'').startsWith(today)).length;
+ const mine=me?all.filter(u=>(u.satici||'').toLowerCase()===me).length:null;
+ $('sum').innerHTML=`<div><b>${ok.length}/${all.length}</b><span>ürün okundu</span></div>`+
+  (mine!=null?`<div><b style="color:var(--good)">${mine}</b><span>buybox sizde</span></div>`:`<div><b>${err}</b><span>hatalı ürün</span></div>`)+
+  `<div><b>${chg}</b><span>bugünkü değişiklik</span></div>`;
+ const groups=[['Trendyol','var(--ty)'],['Hepsiburada','var(--hb)']].filter(g=>!flt||g[0]===flt);
+ $('list').innerHTML=groups.map(([s,c])=>{const items=all.filter(u=>u.site===s);if(!items.length)return'';
+  return `<div class="sec"><i style="background:${c}"></i>${s} <small>${items.length} ürün</small></div><div class="grid">`+items.map(u=>card(u,me)).join('')+'</div>'}).join('')
+  ||'<div class="box">Takip edilen ürün yok. Ayarlar sekmesinden ekleyin.</div>';
+ $('ev').innerHTML=d.olaylar.length?d.olaylar.map(e=>{const u=all.find(x=>x.ad===e.ad);const hb=u&&u.site==='Hepsiburada';
+  return `<div class="ev"><span class="bar" style="background:${hb?'var(--hb)':'var(--ty)'}"></span><div><span class="small">${esc(e.zaman.slice(5,16))} · ${hb?'Hepsiburada':'Trendyol'}</span><br><b>${esc((e.ad||'').slice(0,55))}</b><br>${esc(e.mesaj)}</div></div>`}).join(''):'Henüz değişiklik yok.';
  if(!filled){const a=d.ayarlar;$('ar').value=a.aralik_dakika;$('mm').value=a.benim_magazam||'';$('mb').checked=!!a.bildirim;$('tt').value=a.telegram_bot_token||'';$('tc').value=a.telegram_chat_id||'';$('tg').checked=!!a.tarayici_goster;filled=true}
 }
 function sil(id){if(confirm('Bu ürün takipten çıkarılsın mı?'))Android.remove(id)}

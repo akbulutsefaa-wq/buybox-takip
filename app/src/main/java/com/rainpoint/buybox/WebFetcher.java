@@ -132,7 +132,7 @@ public class WebFetcher {
         return "(function(){try{var id='" + id + "';var el=document.getElementById('reduxStore');" +
                 "if(el){var s=JSON.parse(el.textContent).productState;var p=s&&s.product;" +
                 "if(p&&(String(p.productId).toUpperCase()===id||String(p.sku).toUpperCase()===id)){return JSON.stringify({product:{productId:p.productId,name:p.name,sku:p.sku," +
-                "merchantName:p.merchantName,prices:p.prices,isInStock:p.isInStock,listings:(p.listings||[]).map(function(l){" +
+                "merchantName:p.merchantName,prices:p.prices,isInStock:p.isInStock,media:(p.media||[]).slice(0,1),listings:(p.listings||[]).map(function(l){" +
                 "return{merchantName:l.merchantName,prices:l.prices}})}})}}" +
                 "return 'WAIT:'+document.title;}catch(e){return 'WAIT:'+e}})()";
     }

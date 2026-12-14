@@ -74,7 +74,7 @@ public class Scanner {
     }
 
     static class Result {
-        String id; String ad, kod, satici; Double fiyat, liste; boolean stok; JSONArray diger;
+        String id, gorsel; String ad, kod, satici; Double fiyat, liste; boolean stok; JSONArray diger;
     }
 
     static Result parse(String html) throws Exception {
@@ -96,6 +96,15 @@ public class Scanner {
 
         Result r = new Result();
         r.id = "ty:" + p.optLong("id");
+        JSONArray imgs = p.optJSONArray("images");
+        if (imgs != null) for (int k = 0; k < imgs.length() && r.gorsel == null; k++) {
+            String g = imgs.optString(k, "");
+            if (g.isEmpty() || g.contains("placeholder")) continue;
+            if (g.startsWith("/")) g = "https://cdn.dsmcdn.com" + g;
+            if (g.contains("cdn.dsmcdn.com/") && !g.contains("/mnresize/"))
+                g = g.replace("cdn.dsmcdn.com/", "cdn.dsmcdn.com/mnresize/300/300/");
+            r.gorsel = g;
+        }
         r.ad = p.optString("name", null);
         r.kod = p.optString("productCode", "");
         JSONObject m = ml.optJSONObject("merchant");
@@ -130,6 +139,8 @@ public class Scanner {
         JSONObject p = new JSONObject(json).getJSONObject("product");
         Result r = new Result();
         r.id = "hb:" + p.optString("productId");
+        JSONArray md = p.optJSONArray("media");
+        if (md != null && md.length() > 0) r.gorsel = md.getJSONObject(0).optString("url", "").replace("{size}", "300");
         r.ad = p.optString("name", null);
         r.kod = p.optString("sku", "");
         r.satici = p.optString("merchantName", null);
@@ -209,7 +220,7 @@ public class Scanner {
                 ContentValues cv = new ContentValues();
                 cv.put("zaman", t); cv.put("urun_id", r.id); cv.put("url", url); cv.put("ad", r.ad); cv.put("kod", r.kod);
                 cv.put("satici", r.satici); cv.put("fiyat", r.fiyat); cv.put("liste_fiyat", r.liste);
-                cv.put("stok", r.stok ? 1 : 0); cv.put("diger_saticilar", r.diger.toString());
+                cv.put("stok", r.stok ? 1 : 0); cv.put("diger_saticilar", r.diger.toString()); cv.put("gorsel", r.gorsel);
                 db.insert("olcum", null, cv);
 
                 List<String> msgs = new ArrayList<>();
@@ -308,6 +319,9 @@ public class Scanner {
                         u.put("diger", c.isNull(6) ? new JSONArray() : new JSONArray(c.getString(6)));
                         u.put("zaman", c.getString(7));
                     } else u.put("diger", new JSONArray());
+                }
+                try (Cursor c = db.rawQuery("SELECT gorsel FROM olcum WHERE urun_id=? AND gorsel IS NOT NULL ORDER BY id DESC LIMIT 1", new String[]{sid})) {
+                    if (c.moveToFirst()) u.put("gorsel", c.getString(0));
                 }
                 try (Cursor c = db.rawQuery("SELECT hata FROM olcum WHERE urun_id=? ORDER BY id DESC LIMIT 1", new String[]{sid})) {
                     if (c.moveToFirst() && !c.isNull(0)) u.put("hata", c.getString(0));

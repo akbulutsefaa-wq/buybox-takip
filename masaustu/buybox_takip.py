@@ -113,6 +113,9 @@ def init_db():
             satici TEXT, fiyat REAL, liste_fiyat REAL, stok INTEGER,
             diger_saticilar TEXT, hata TEXT)""")
         con.execute("CREATE INDEX IF NOT EXISTS ix_urun ON olcum(urun_id, zaman)")
+        cols = [c[1] for c in con.execute("PRAGMA table_info(olcum)")]
+        if "gorsel" not in cols:
+            con.execute("ALTER TABLE olcum ADD COLUMN gorsel TEXT")
         con.execute("""CREATE TABLE IF NOT EXISTS olay(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             zaman TEXT, urun_id TEXT, ad TEXT, mesaj TEXT)""")
@@ -161,7 +164,18 @@ def parse_product(html):
         others.append({"satici": m.get("name"), "fiyat": _price(mp),
                        "puan": (m.get("sellerScore") or {}).get("value")})
     others.sort(key=lambda x: (x["fiyat"] is None, x["fiyat"] or 0))
+    gorsel = None
+    for g in p.get("images") or []:
+        if not g or "placeholder" in g:
+            continue
+        if g.startswith("/"):
+            g = "https://cdn.dsmcdn.com" + g
+        if "cdn.dsmcdn.com/" in g and "/mnresize/" not in g:
+            g = g.replace("cdn.dsmcdn.com/", "cdn.dsmcdn.com/mnresize/300/300/", 1)
+        gorsel = g
+        break
     return {
+        "gorsel": gorsel,
         "urun_id": p.get("id"),
         "ad": p.get("name"),
         "kod": p.get("productCode"),
@@ -204,6 +218,7 @@ def parse_hb(html):
         "ad": p.get("name"), "kod": p.get("sku"), "satici": p.get("merchantName"),
         "fiyat": float(pr[0]["value"]) if pr else None, "liste_fiyat": None,
         "stok": 1 if p.get("isInStock", True) else 0, "diger": others,
+        "gorsel": ((p.get("media") or [{}])[0].get("url") or "").replace("{size}", "300") or None,
     }
 
 
@@ -269,10 +284,10 @@ def scan_once():
                     con.execute("INSERT INTO olcum(zaman,urun_id,url,hata) VALUES(?,?,?,?)", (now, uid, url, err))
                     continue
                 prev = last_ok(con, d["urun_id"])
-                con.execute("""INSERT INTO olcum(zaman,urun_id,url,ad,kod,satici,fiyat,liste_fiyat,stok,diger_saticilar)
-                               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                con.execute("""INSERT INTO olcum(zaman,urun_id,url,ad,kod,satici,fiyat,liste_fiyat,stok,diger_saticilar,gorsel)
+                               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
                             (now, d["urun_id"], url, d["ad"], d["kod"], d["satici"], d["fiyat"],
-                             d["liste_fiyat"], d["stok"], json.dumps(d["diger"], ensure_ascii=False)))
+                             d["liste_fiyat"], d["stok"], json.dumps(d["diger"], ensure_ascii=False), d.get("gorsel")))
                 msgs = []
                 if prev:
                     if prev["satici"] != d["satici"]:
@@ -306,33 +321,38 @@ def scheduler():
 
 # ---------------------------------------------------------------- panel verisi
 def dashboard_data():
+    """Telefon uygulamasıyla aynı biçimde veri (ortak panel arayüzü için)."""
     cfg = load_config()
     rows = []
     with db() as con:
         for url in cfg["urunler"]:
             uid = url_id(url)
-            last = con.execute("SELECT * FROM olcum WHERE urun_id=? ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
+            if not uid:
+                continue
+            last = con.execute("SELECT hata FROM olcum WHERE urun_id=? ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
             ok = last_ok(con, uid)
-            hist = con.execute("""SELECT zaman, fiyat, satici FROM olcum WHERE urun_id=? AND hata IS NULL
-                                  ORDER BY id DESC LIMIT 300""", (uid,)).fetchall()[::-1]
-            change = con.execute("SELECT zaman, mesaj FROM olay WHERE urun_id=? ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
-            prices = [h["fiyat"] for h in hist if h["fiyat"] is not None]
-            rows.append({
-                "url": url, "urun_id": uid, "site": site_of(uid),
-                "ad": ok["ad"] if ok else None, "kod": ok["kod"] if ok else None,
-                "satici": ok["satici"] if ok else None, "fiyat": ok["fiyat"] if ok else None,
-                "liste_fiyat": ok["liste_fiyat"] if ok else None,
-                "stok": ok["stok"] if ok else None,
-                "diger": json.loads(ok["diger_saticilar"]) if ok and ok["diger_saticilar"] else [],
-                "zaman": ok["zaman"] if ok else None,
-                "hata": last["hata"] if last else None,
-                "min": min(prices) if prices else None, "max": max(prices) if prices else None,
-                "gecmis": [[h["zaman"], h["fiyat"], h["satici"]] for h in hist],
-                "son_degisim": dict(change) if change else None,
-            })
+            hist = [h["fiyat"] for h in con.execute(
+                "SELECT fiyat FROM olcum WHERE urun_id=? AND hata IS NULL AND fiyat IS NOT NULL ORDER BY id DESC LIMIT 300",
+                (uid,)).fetchall()][::-1]
+            img = con.execute("SELECT gorsel FROM olcum WHERE urun_id=? AND gorsel IS NOT NULL ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
+            change = con.execute("SELECT zaman FROM olay WHERE urun_id=? ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
+            row = {"url": url, "urun_id": uid, "site": site_of(uid), "gecmis": hist,
+                   "diger": json.loads(ok["diger_saticilar"]) if ok and ok["diger_saticilar"] else [],
+                   "hata": last["hata"] if last else None,
+                   "gorsel": img["gorsel"] if img else None,
+                   "son_degisim": change["zaman"] if change else None}
+            if ok:
+                row.update(ad=ok["ad"], kod=ok["kod"], satici=ok["satici"], fiyat=ok["fiyat"],
+                           liste_fiyat=ok["liste_fiyat"], stok=ok["stok"], zaman=ok["zaman"])
+            if hist:
+                row.update(min=min(hist), max=max(hist))
+            rows.append(row)
         events = [dict(r) for r in con.execute("SELECT zaman, ad, mesaj FROM olay ORDER BY id DESC LIMIT 50")]
-    safe_cfg = {k: v for k, v in cfg.items() if k != "urunler"}
-    return {"urunler": rows, "olaylar": events, "durum": state, "ayarlar": safe_cfg}
+    ay = {"aralik_dakika": cfg.get("aralik_dakika"), "benim_magazam": cfg.get("benim_magazam", ""),
+          "bildirim": bool(cfg.get("masaustu_bildirim")), "telegram_bot_token": cfg.get("telegram_bot_token", ""),
+          "telegram_chat_id": cfg.get("telegram_chat_id", ""), "tarayici_goster": False}
+    return {"urunler": rows, "olaylar": events, "ayarlar": ay,
+            "taraniyor": state["taraniyor"], "son_tarama": state["son_tarama"]}
 
 
 def export_csv():
@@ -370,7 +390,7 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urllib.parse.urlparse(self.path).path
         if path == "/":
-            self.send(PAGE, "text/html; charset=utf-8")
+            self.send(panel_html(), "text/html; charset=utf-8")
         elif path == "/api/veri":
             self.send(json.dumps(dashboard_data(), ensure_ascii=False))
         elif path == "/api/csv":
@@ -397,6 +417,8 @@ class H(BaseHTTPRequestHandler):
             cfg["urunler"] = [u for u in cfg["urunler"] if url_id(u) != uid]
             save_config(cfg)
         elif path == "/api/ayar":
+            if "bildirim" in body:
+                body["masaustu_bildirim"] = bool(body["bildirim"])
             for k in ("aralik_dakika", "benim_magazam", "masaustu_bildirim", "telegram_bot_token", "telegram_chat_id"):
                 if k in body:
                     cfg[k] = body[k]
@@ -411,96 +433,35 @@ class H(BaseHTTPRequestHandler):
         self.send(json.dumps({"ok": True}))
 
 
-PAGE = r"""<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RainPoint Buybox Takip</title>
-<style>
-:root{--bg:#f6f7f9;--card:#fff;--ink:#1c2230;--mut:#6b7385;--line:#e5e8ee;--acc:#f27a1a;--up:#c0392b;--down:#1e8e4e}
-*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-header{background:#fff;border-bottom:1px solid var(--line);padding:14px 22px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:2}
-h1{font-size:17px;margin:0}h1 span{color:var(--acc)}
-.st{color:var(--mut);font-size:13px}.sp{flex:1}
-button,.btn{background:var(--ink);color:#fff;border:0;border-radius:7px;padding:7px 13px;font:inherit;cursor:pointer;text-decoration:none}
-button.sec,.btn.sec{background:#fff;color:var(--ink);border:1px solid var(--line)}
-main{padding:20px 22px;max-width:1400px;margin:auto}
-table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-th{font-size:12px;color:var(--mut);font-weight:600;background:#fafbfc}
-td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.price{font-size:16px;font-weight:700}.mine{background:#fff4ea}
-.tag{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11.5px;background:#eef0f4;margin:1px 2px 1px 0;white-space:nowrap}
-.tag.me{background:var(--acc);color:#fff}.err{color:var(--up);font-size:12px}
-.new{animation:fl 2.5s}@keyframes fl{0%{background:#fff1c2}100%{background:transparent}}
-a{color:inherit}.nm a{text-decoration:none;font-weight:600}.nm a:hover{text-decoration:underline}
-.small{font-size:12px;color:var(--mut)}.x{background:none;color:var(--mut);padding:2px 6px}.x:hover{color:var(--up)}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:20px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
-.card h3{margin:0 0 10px;font-size:14px}
-.ev{padding:6px 0;border-bottom:1px dashed var(--line);font-size:13px}.ev:last-child{border:0}
-label{display:block;margin:8px 0 3px;font-size:12px;color:var(--mut)}
-input[type=text],input[type=number]{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:7px;font:inherit}
-.row{display:flex;gap:8px}.row input{flex:1}
-svg.sl{display:block}
-.site{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:5px;margin-right:6px;color:#fff;vertical-align:1px}
-.site.ty{background:#f27a1a}.site.hb{background:#ff6000}
-.flt{display:flex;gap:6px;margin-bottom:12px}.flt button{background:#fff;color:var(--mut);border:1px solid var(--line)}.flt button.on{background:var(--ink);color:#fff}
-@media(max-width:900px){.grid{grid-template-columns:1fr}.hide-m{display:none}}
-</style></head><body>
-<header><h1><span>●</span> RainPoint Buybox Takip <small style="font-weight:400;color:#6b7385">Trendyol + Hepsiburada</small></h1><div class="st" id="st">yükleniyor…</div><div class="sp"></div>
-<button onclick="post('/api/tara')">Şimdi tara</button><a class="btn sec" href="/api/csv">CSV indir</a></header>
-<main>
-<div class="flt"><button class="on" data-f="">Tümü</button><button data-f="Trendyol">Trendyol</button><button data-f="Hepsiburada">Hepsiburada</button></div>
-<table><thead><tr><th>Ürün</th><th>Buybox satıcısı</th><th class="num">Buybox fiyatı</th><th class="num hide-m">En yakın rakip</th>
-<th class="hide-m">Diğer satıcılar</th><th class="hide-m">Fiyat geçmişi</th><th class="num hide-m">Min / Maks</th><th></th></tr></thead>
-<tbody id="tb"></tbody></table>
-<div class="grid">
-<div class="card"><h3>Son değişiklikler</h3><div id="ev" class="small">Henüz değişiklik yok.</div></div>
-<div class="card"><h3>Ürün ekle</h3>
-<div class="row"><input type="text" id="url" placeholder="Trendyol ya da Hepsiburada ürün linki"><button onclick="ekle()">Ekle</button></div>
-<div class="small" id="em"></div>
-<h3 style="margin-top:18px">Ayarlar</h3>
-<label>Tarama aralığı (dakika)</label><input type="number" id="ar" min="1" step="1">
-<label>Benim mağazam (buybox kaybında uyarı + vurgulama)</label><input type="text" id="mm" placeholder="örn. Mağaza adınız">
-<label><input type="checkbox" id="mb"> Masaüstü bildirimi</label>
-<label>Telegram bot token (isteğe bağlı)</label><input type="text" id="tt">
-<label>Telegram chat id</label><input type="text" id="tc">
-<div class="row" style="margin-top:10px"><button onclick="kaydet()">Kaydet</button><button class="sec" onclick="post('/api/test_bildirim')">Test bildirimi</button></div>
-</div></div>
-</main>
-<script>
-const tl=v=>v==null?'-':v.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+' TL';
-let prev={},filled=false,flt='';
-document.querySelectorAll('.flt button').forEach(b=>b.onclick=()=>{flt=b.dataset.f;document.querySelectorAll('.flt button').forEach(x=>x.classList.toggle('on',x===b));load()});
-async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});setTimeout(load,800);return r}
-function spark(h){const p=h.map(x=>x[1]).filter(x=>x!=null);if(p.length<2)return'<span class="small">veri toplanıyor</span>';
-const w=150,hh=34,mn=Math.min(...p),mx=Math.max(...p),r=mx-mn||1;
-const pts=p.map((v,i)=>[(i/(p.length-1))*w,hh-3-((v-mn)/r)*(hh-6)]);
-return `<svg class="sl" width="${w}" height="${hh}"><polyline fill="none" stroke="#f27a1a" stroke-width="1.6" points="${pts.map(q=>q.join(',')).join(' ')}"/><circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="2.5" fill="#f27a1a"/></svg>`}
-function esc(s){return(s??'').toString().replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-async function load(){
- const d=await (await fetch('/api/veri')).json();const me=(d.ayarlar.benim_magazam||'').trim().toLowerCase();
- const s=d.durum;document.getElementById('st').textContent=(s.taraniyor?'Taranıyor… · ':'')+'Son tarama: '+(s.son_tarama||'-')+(s.sonraki_tarama?' · Sonraki: '+s.sonraki_tarama:'');
- document.getElementById('tb').innerHTML=d.urunler.filter(u=>!flt||u.site===flt).map(u=>{
-  const key=u.urun_id,sig=u.satici+'|'+u.fiyat,ch=prev[key]&&prev[key]!==sig;prev[key]=sig;
-  const rival=u.diger[0];const diff=rival&&rival.fiyat!=null&&u.fiyat!=null?rival.fiyat-u.fiyat:null;
-  const isMe=me&&(u.satici||'').toLowerCase()===me;
-  return `<tr class="${ch?'new':''} ${isMe?'mine':''}">
-  <td class="nm"><span class="site ${u.site==='Hepsiburada'?'hb':'ty'}">${u.site==='Hepsiburada'?'HB':'TY'}</span><a href="${esc(u.url)}" target="_blank">${esc(u.ad||('Ürün '+u.urun_id))}</a><div class="small">${esc(u.kod||'')} ${u.stok===0?'· <b style="color:#c0392b">stok yok</b>':''}</div>
-   ${u.son_degisim?`<div class="small">Son değişim: ${esc(u.son_degisim.zaman.slice(5,16))}</div>`:''}${u.hata?`<div class="err">Son deneme hatası: ${esc(u.hata)}</div>`:''}</td>
-  <td><span class="tag ${isMe?'me':''}">${esc(u.satici||'-')}</span></td>
-  <td class="num"><div class="price">${tl(u.fiyat)}</div>${u.liste_fiyat&&u.liste_fiyat>u.fiyat?`<div class="small"><s>${tl(u.liste_fiyat)}</s></div>`:''}</td>
-  <td class="num hide-m">${rival?`${tl(rival.fiyat)}<div class="small">${esc(rival.satici)} · +${tl(diff)}</div>`:'<span class="small">rakip yok</span>'}</td>
-  <td class="hide-m">${u.diger.map(o=>`<span class="tag ${me&&(o.satici||'').toLowerCase()===me?'me':''}">${esc(o.satici)}: ${tl(o.fiyat)}</span>`).join('')||'<span class="small">—</span>'}</td>
-  <td class="hide-m">${spark(u.gecmis)}</td>
-  <td class="num hide-m small">${tl(u.min)}<br>${tl(u.max)}</td>
-  <td><button class="x" title="Listeden çıkar" onclick="if(confirm('Bu ürün takipten çıkarılsın mı?'))post('/api/sil',{urun_id:'${key}'})">✕</button></td></tr>`}).join('');
- document.getElementById('ev').innerHTML=d.olaylar.length?d.olaylar.map(e=>`<div class="ev"><span class="small">${esc(e.zaman.slice(5,16))}</span> · <b>${esc((e.ad||'').slice(0,45))}</b><br>${esc(e.mesaj)}</div>`).join(''):'Henüz değişiklik yok.';
- if(!filled){const a=d.ayarlar;ar.value=a.aralik_dakika;mm.value=a.benim_magazam||'';mb.checked=!!a.masaustu_bildirim;tt.value=a.telegram_bot_token||'';tc.value=a.telegram_chat_id||'';filled=true}
-}
-async function ekle(){const r=await post('/api/ekle',{url:url.value});const j=await r.json();em.textContent=j.hata||'Eklendi, birkaç saniye içinde taranacak.';if(!j.hata)url.value=''}
-function kaydet(){post('/api/ayar',{aralik_dakika:+ar.value,benim_magazam:mm.value,masaustu_bildirim:mb.checked,telegram_bot_token:tt.value,telegram_chat_id:tc.value});em.textContent='Ayarlar kaydedildi.'}
-load();setInterval(load,15000);
-</script></body></html>"""
+# Panel, telefon uygulamasıyla aynı arayüzü kullanır (app/src/main/assets/index.html).
+# Aradaki "Android" köprüsü burada sunucuya istek atan küçük bir betikle taklit edilir.
+SHIM = r"""<script>
+document.addEventListener('DOMContentLoaded',()=>document.body.classList.add('desk'));
+function _req(m,u,b){const x=new XMLHttpRequest();x.open(m,u,false);if(b!==undefined)x.setRequestHeader('Content-Type','application/json');x.send(b===undefined?null:JSON.stringify(b));return x}
+function _later(f){setTimeout(()=>{try{load()}catch(e){}},f||900)}
+window.Android={
+ data(){return _req('GET','/api/veri').responseText},
+ scanNow(){_req('POST','/api/tara',{});_later()},
+ add(u){const x=_req('POST','/api/ekle',{url:u});if(x.status!==200){try{return JSON.parse(x.responseText).hata}catch(e){return 'Eklenemedi'}}_later(1500);return ''},
+ remove(id){_req('POST','/api/sil',{urun_id:id});_later(200)},
+ saveSettings(j){_req('POST','/api/ayar',JSON.parse(j));alert('Ayarlar kaydedildi')},
+ testNotify(){_req('POST','/api/test_bildirim',{})},
+ open(u){window.open(u,'_blank')},
+ exportCsv(){location.href='/api/csv'}
+};
+</script>"""
+
+
+def panel_html():
+    here = os.path.dirname(os.path.abspath(__file__))
+    for path in (os.path.join(getattr(sys, "_MEIPASS", here), "index.html"),
+                 os.path.join(here, "index.html"),
+                 os.path.join(here, "..", "app", "src", "main", "assets", "index.html")):
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                html = f.read()
+            return html.replace("<script>", SHIM + "\n<script>", 1)
+    return "<h1>Panel dosyası (index.html) bulunamadı</h1>"
 
 
 def main():

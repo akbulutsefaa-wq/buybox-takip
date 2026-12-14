@@ -44,16 +44,17 @@ public class Store extends SQLiteOpenHelper {
         return instance;
     }
 
-    private Store(Context c) { super(c, "buybox.db", null, 2); }
+    private Store(Context c) { super(c, "buybox.db", null, 3); }
 
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE olcum(id INTEGER PRIMARY KEY AUTOINCREMENT, zaman TEXT, urun_id TEXT, url TEXT," +
-                " ad TEXT, kod TEXT, satici TEXT, fiyat REAL, liste_fiyat REAL, stok INTEGER, diger_saticilar TEXT, hata TEXT)");
+                " ad TEXT, kod TEXT, satici TEXT, fiyat REAL, liste_fiyat REAL, stok INTEGER, diger_saticilar TEXT, hata TEXT, gorsel TEXT)");
         db.execSQL("CREATE INDEX ix_urun ON olcum(urun_id, id)");
         db.execSQL("CREATE TABLE olay(id INTEGER PRIMARY KEY AUTOINCREMENT, zaman TEXT, urun_id TEXT, ad TEXT, mesaj TEXT)");
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int o, int n) {
+        if (o == 2) { db.execSQL("ALTER TABLE olcum ADD COLUMN gorsel TEXT"); return; }
         db.execSQL("DROP TABLE IF EXISTS olcum");
         db.execSQL("DROP TABLE IF EXISTS olay");
         onCreate(db);

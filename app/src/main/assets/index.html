@@ -79,6 +79,7 @@ body.desk .mob{display:none}
 </header>
 <main>
  <section id="p">
+  <div class="err hide" id="uyari" style="font-size:13.5px;margin:0 0 12px;padding:10px 12px"></div>
   <div class="sum" id="sum"></div>
   <div class="flt"><button class="on" data-f="">Tümü</button><button class="ty" data-f="Trendyol">Trendyol</button><button class="hb" data-f="Hepsiburada">Hepsiburada</button></div>
   <div id="list"></div>
@@ -137,7 +138,8 @@ function load(){
  let d;try{d=JSON.parse(Android.data())}catch(e){$('st').textContent='Hata: '+e;return}
  if(d.hata){$('st').textContent='Hata: '+d.hata;return}
  const me=(d.ayarlar.benim_magazam||'').trim().toLowerCase();
- $('st').innerHTML=`<span class="dot ${d.taraniyor?'run':''}"></span>`+(d.taraniyor?'Taranıyor… · ':'')+'Son tarama: '+(d.son_tarama?esc(d.son_tarama.slice(5,16)):'henüz yok');
+ $('uyari').textContent=d.uyari||'';$('uyari').classList.toggle('hide',!d.uyari);
+ $('st').innerHTML=`<span class="dot ${d.taraniyor?'run':''}"></span>`+(d.taraniyor?'Taranıyor… · ':'')+'Son tarama: '+(d.son_tarama?esc(d.son_tarama.slice(5,16)):'henüz yok')+(d.surum?' · v'+esc(d.surum):'');
  const all=d.urunler,ok=all.filter(u=>u.fiyat!=null),err=all.filter(u=>u.hata).length;
  const today=new Date().toISOString().slice(0,10),chg=d.olaylar.filter(e=>(e.zaman||'').startsWith(today)).length;
  const mine=me?all.filter(u=>(u.satici||'').toLowerCase()===me).length:null;

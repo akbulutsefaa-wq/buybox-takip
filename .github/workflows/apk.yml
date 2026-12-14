@@ -42,8 +42,8 @@ jobs:
         with: { path: out, merge-multiple: true }
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.2.${{ github.run_number }}
-          name: Buybox Takip v2.2.${{ github.run_number }}
+          tag_name: v2.3.${{ github.run_number }}
+          name: Buybox Takip v2.3.${{ github.run_number }}
           body: |
             - **BuyboxTakip.apk**: Android telefon uygulamasi
             - **BuyboxTakip.exe**: Windows bilgisayar programi (cift tiklayin, panel tarayicida acilir)

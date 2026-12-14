@@ -33,6 +33,8 @@ BASE = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.p
 CONFIG_PATH = os.path.join(BASE, "ayarlar.json")
 DB_PATH = os.path.join(BASE, "buybox_gecmis_v2.db")
 PORT = 8765
+SURUM = "2.3"
+UYARI = ""   # panelde gösterilecek uyarı (ör. eski sürüm hâlâ açık)
 
 DEFAULT_CONFIG = {
     "aralik_dakika": 5,
@@ -352,7 +354,8 @@ def dashboard_data():
           "bildirim": bool(cfg.get("masaustu_bildirim")), "telegram_bot_token": cfg.get("telegram_bot_token", ""),
           "telegram_chat_id": cfg.get("telegram_chat_id", ""), "tarayici_goster": False}
     return {"urunler": rows, "olaylar": events, "ayarlar": ay,
-            "taraniyor": state["taraniyor"], "son_tarama": state["son_tarama"]}
+            "taraniyor": state["taraniyor"], "son_tarama": state["son_tarama"],
+            "surum": SURUM, "uyari": UYARI}
 
 
 def export_csv():
@@ -382,6 +385,7 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -430,6 +434,10 @@ class H(BaseHTTPRequestHandler):
                 wake.set()
         elif path == "/api/test_bildirim":
             notify("Buybox Takip", "Test bildirimi çalışıyor ✓", cfg)
+        elif path == "/api/kapat":   # yeni sürüm açılınca eskisini kapatabilsin
+            self.send(json.dumps({"ok": True}))
+            threading.Thread(target=lambda: (time.sleep(0.5), os._exit(0)), daemon=True).start()
+            return
         self.send(json.dumps({"ok": True}))
 
 
@@ -464,13 +472,44 @@ def panel_html():
     return "<h1>Panel dosyası (index.html) bulunamadı</h1>"
 
 
+def start_server():
+    """8765'i dener; doluysa (eski sürüm açık) önce kapatmayı dener, olmazsa boş bir porta geçer."""
+    global UYARI
+    try:
+        return ThreadingHTTPServer(("127.0.0.1", PORT), H), PORT
+    except OSError:
+        pass
+    try:   # 2.3 ve sonrası sürümler bu istekle kendini kapatır
+        req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/kapat", data=b"{}", method="POST")
+        urllib.request.urlopen(req, timeout=3)
+        for _ in range(10):
+            time.sleep(0.5)
+            try:
+                return ThreadingHTTPServer(("127.0.0.1", PORT), H), PORT
+            except OSError:
+                pass
+    except Exception:
+        pass
+    for port in range(PORT + 1, PORT + 20):
+        try:
+            srv = ThreadingHTTPServer(("127.0.0.1", port), H)
+            UYARI = ("Programın eski bir sürümü hâlâ açık ve aynı anda tarama yapıyor. "
+                     "Görev çubuğundaki eski siyah pencereyi (ya da Baslat.bat penceresini) kapatın.")
+            print("UYARI: " + UYARI)
+            return srv, port
+        except OSError:
+            continue
+    raise SystemExit("Boş port bulunamadı. Açık olan Buybox Takip pencerelerini kapatıp tekrar deneyin.")
+
+
 def main():
     load_config()
     init_db()
+    srv, port = start_server()
     threading.Thread(target=scheduler, daemon=True).start()
-    srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
-    url = f"http://localhost:{PORT}"
-    print(f"Buybox takip çalışıyor → {url}   (kapatmak için Ctrl+C)")
+    url = f"http://localhost:{port}"
+    print(f"Buybox Takip {SURUM} çalışıyor → {url}")
+    print("Bu pencere açık kaldığı sürece takip devam eder. Kapatmak için pencereyi kapatın.")
     try:
         webbrowser.open(url)
     except Exception:

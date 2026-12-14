@@ -41,6 +41,10 @@ input[type=text],input[type=number]{width:100%;padding:10px;border:1px solid var
 .msg{font-size:13px;color:var(--mut);margin-top:8px}
 .hint{font-size:12px;color:var(--mut);margin-top:10px;line-height:1.5}
 .hide{display:none}
+.site{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:5px;margin-right:6px;vertical-align:1px;color:#fff}
+.site.ty{background:#f27a1a}.site.hb{background:#ff6000;background:linear-gradient(90deg,#ff6000,#ff8a00)}
+.flt{display:flex;gap:6px;margin:0 0 10px}.flt button{flex:1;padding:6px;font-size:13px;background:#fff;color:var(--mut);border:1px solid var(--line)}
+.flt button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 </style></head><body>
 <header>
  <div class="top"><h1><b>●</b> RainPoint Buybox</h1><button onclick="Android.scanNow()">Tara</button></div>
@@ -48,12 +52,12 @@ input[type=text],input[type=number]{width:100%;padding:10px;border:1px solid var
  <div class="tabs"><button class="on" data-t="p">Ürünler</button><button data-t="e">Değişiklikler</button><button data-t="a">Ayarlar</button></div>
 </header>
 <main>
- <section id="p"><div id="list"></div></section>
+ <section id="p"><div class="flt"><button class="on" data-f="">Tümü</button><button data-f="Trendyol">Trendyol</button><button data-f="Hepsiburada">Hepsiburada</button></div><div id="list"></div></section>
  <section id="e" class="hide"><div class="card" id="ev">Henüz değişiklik yok.</div></section>
  <section id="a" class="hide">
   <div class="card">
    <b>Ürün ekle</b>
-   <label>Trendyol ürün linki</label><input type="text" id="url" placeholder="https://www.trendyol.com/...-p-123456">
+   <label>Trendyol ya da Hepsiburada ürün linki</label><input type="text" id="url" placeholder="Trendyol ya da Hepsiburada ürün linki">
    <div class="row"><button onclick="ekle()">Ekle</button></div><div class="msg" id="em"></div>
   </div>
   <div class="card">
@@ -75,7 +79,8 @@ input[type=text],input[type=number]{width:100%;padding:10px;border:1px solid var
 const $=id=>document.getElementById(id);
 const tl=v=>v==null?'-':Number(v).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+' TL';
 const esc=s=>(s??'').toString().replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let prev={},filled=false;
+let prev={},filled=false,flt='';
+document.querySelectorAll('.flt button').forEach(b=>b.onclick=()=>{flt=b.dataset.f;document.querySelectorAll('.flt button').forEach(x=>x.classList.toggle('on',x===b));load()});
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));['p','e','a'].forEach(t=>$(t).classList.toggle('hide',t!==b.dataset.t))});
 function spark(p){if(p.length<2)return'<span class="sub">geçmiş birikiyor</span>';const w=120,h=30,mn=Math.min(...p),mx=Math.max(...p),r=mx-mn||1;
  const pts=p.map((v,i)=>[(i/(p.length-1))*w,h-3-((v-mn)/r)*(h-6)]);
@@ -85,12 +90,12 @@ function load(){
  if(d.hata){$('st').textContent='Hata: '+d.hata;return}
  const me=(d.ayarlar.benim_magazam||'').trim().toLowerCase();
  $('st').textContent=(d.taraniyor?'Taranıyor… · ':'')+'Son tarama: '+(d.son_tarama||'henüz yok');
- $('list').innerHTML=d.urunler.map(u=>{
+ $('list').innerHTML=d.urunler.filter(u=>!flt||u.site===flt).map(u=>{
   const sig=u.satici+'|'+u.fiyat,ch=prev[u.urun_id]&&prev[u.urun_id]!==sig;prev[u.urun_id]=sig;
   const isMe=me&&(u.satici||'').toLowerCase()===me;const r=u.diger[0];
   const diff=r&&r.fiyat!=null&&u.fiyat!=null?r.fiyat-u.fiyat:null;
   return `<div class="card ${ch?'new':''} ${isMe?'mine':''}">
-   <div class="nm" onclick="Android.open('${esc(u.url)}')">${esc(u.ad||('Ürün '+u.urun_id))}</div>
+   <div class="nm" onclick="Android.open('${esc(u.url)}')"><span class="site ${u.site==='Hepsiburada'?'hb':'ty'}">${u.site==='Hepsiburada'?'HB':'TY'}</span>${esc(u.ad||('Ürün '+u.urun_id))}</div>
    <div class="sub">${esc(u.kod||'')}${u.stok===0?' · <b style="color:#c0392b">stok yok</b>':''}${u.son_degisim?' · son değişim '+esc(u.son_degisim.slice(5,16)):''}</div>
    <div class="bb"><div><div class="sub">Buybox</div><div class="price">${tl(u.fiyat)}</div>${u.liste_fiyat&&u.liste_fiyat>u.fiyat?`<div class="old">${tl(u.liste_fiyat)}</div>`:''}
     <span class="tag ${isMe?'me':''}">${esc(u.satici||'-')}</span></div><div>${spark(u.gecmis||[])}<div class="sub" style="text-align:right">${u.min!=null?'min '+tl(u.min):''}</div></div></div>

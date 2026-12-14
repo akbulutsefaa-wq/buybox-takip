@@ -93,10 +93,11 @@ public class WebFetcher {
     }
 
     /** Ürün sayfasını açar ve sayfadaki ürün verisini (JSON metni) döndürür. */
-    String fetchProps(String url, long productId) throws Exception {
+    String fetchProps(String url, String key) throws Exception {
+        String productId = key.substring(3);
         status = "başlamadı";
         runOnMain(() -> { web.loadUrl(url); return null; });
-        String js = "(function(){try{var id='" + productId + "';" +
+        String js = key.startsWith("hb:") ? hbScript(productId) : "(function(){try{var id='" + productId + "';" +
                 "function ok(o){return o&&o.product&&String(o.product.id)===id&&o.product.merchantListing}" +
                 "var p=window['__envoy__SHARED_PROPS'];if(ok(p))return JSON.stringify({product:p.product});" +
                 "var ks=Object.keys(window).filter(function(k){return /PROPS|STATE|DATA/i.test(k)});" +
@@ -124,6 +125,16 @@ public class WebFetcher {
         throw new Exception("Sayfa " + max + " sn içinde okunamadı. Durum: " + status
                 + (txt.isEmpty() ? "" : " · Sayfada: " + txt)
                 + (nulls > 0 ? " · JS yanıtsız: " + nulls : ""));
+    }
+
+    /** Hepsiburada sayfasında buybox verisi id="reduxStore" betiğinde durur. */
+    static String hbScript(String id) {
+        return "(function(){try{var id='" + id + "';var el=document.getElementById('reduxStore');" +
+                "if(el){var s=JSON.parse(el.textContent).productState;var p=s&&s.product;" +
+                "if(p&&(String(p.productId).toUpperCase()===id||String(p.sku).toUpperCase()===id)){return JSON.stringify({product:{productId:p.productId,name:p.name,sku:p.sku," +
+                "merchantName:p.merchantName,prices:p.prices,isInStock:p.isInStock,listings:(p.listings||[]).map(function(l){" +
+                "return{merchantName:l.merchantName,prices:l.prices}})}})}}" +
+                "return 'WAIT:'+document.title;}catch(e){return 'WAIT:'+e}})()";
     }
 
     // ---------------------------------------------------------- yardımcılar

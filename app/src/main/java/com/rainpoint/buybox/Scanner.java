@@ -74,7 +74,7 @@ public class Scanner {
     }
 
     static class Result {
-        long id; String ad, kod, satici; Double fiyat, liste; boolean stok; JSONArray diger;
+        String id; String ad, kod, satici; Double fiyat, liste; boolean stok; JSONArray diger;
     }
 
     static Result parse(String html) throws Exception {
@@ -95,7 +95,7 @@ public class Scanner {
         JSONObject pr = wv.optJSONObject("price");
 
         Result r = new Result();
-        r.id = p.optLong("id");
+        r.id = "ty:" + p.optLong("id");
         r.ad = p.optString("name", null);
         r.kod = p.optString("productCode", "");
         JSONObject m = ml.optJSONObject("merchant");
@@ -125,6 +125,42 @@ public class Scanner {
         return r;
     }
 
+    /** Hepsiburada: sayfadaki reduxStore içinden gelen ürün nesnesi. */
+    static Result parseHb(String json) throws Exception {
+        JSONObject p = new JSONObject(json).getJSONObject("product");
+        Result r = new Result();
+        r.id = "hb:" + p.optString("productId");
+        r.ad = p.optString("name", null);
+        r.kod = p.optString("sku", "");
+        r.satici = p.optString("merchantName", null);
+        JSONArray pr = p.optJSONArray("prices");
+        r.fiyat = pr != null && pr.length() > 0 ? pr.getJSONObject(0).optDouble("value") : null;
+        r.liste = null;
+        r.stok = p.optBoolean("isInStock", true);
+        List<JSONObject> others = new ArrayList<>();
+        JSONArray ls = p.optJSONArray("listings");
+        if (ls != null) for (int k = 0; k < ls.length(); k++) {
+            JSONObject l = ls.getJSONObject(k);
+            JSONArray lp = l.optJSONArray("prices");
+            JSONObject x = new JSONObject();
+            x.put("satici", l.optString("merchantName"));
+            x.put("fiyat", lp != null && lp.length() > 0 ? lp.getJSONObject(0).optDouble("value") : JSONObject.NULL);
+            others.add(x);
+        }
+        Collections.sort(others, (a, b) -> Double.compare(a.optDouble("fiyat", 1e12), b.optDouble("fiyat", 1e12)));
+        r.diger = new JSONArray(others);
+        return r;
+    }
+
+    static Result parseHbHtml(String html) throws Exception {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("<script[^>]*id=\"reduxStore\"[^>]*>([\\s\\S]*?)</script>").matcher(html);
+        if (!m.find()) throw new Exception("Hepsiburada ürün verisi sayfada yok");
+        JSONObject p = new JSONObject(m.group(1)).getJSONObject("productState").getJSONObject("product");
+        return parseHb(new JSONObject().put("product", p).toString());
+    }
+
+    static String site(String key) { return key != null && key.startsWith("hb:") ? "Hepsiburada" : "Trendyol"; }
+
     // ---------------------------------------------------------- tarama
     static synchronized void scan(Context ctx) {
         running = true;
@@ -140,10 +176,19 @@ public class Scanner {
             for (int n = 0; n < urls.size(); n++) {
                 String url = urls.get(n);
                 if (n > 0) try { Thread.sleep(1500 + rnd.nextInt(2000)); } catch (InterruptedException ignored) { }
-                long uid = Store.urlId(url);
+                String uid = Store.key(url);
+                if (uid == null) continue;
+                boolean hb = uid.startsWith("hb:");
                 Result r;
                 try {
-                    r = webOk ? parseProps(wf.fetchProps(url, uid)) : parse(httpGet(url));
+                    if (webOk) {
+                        String j = wf.fetchProps(url, uid);
+                        r = hb ? parseHb(j) : parseProps(j);
+                    } else {
+                        String h = httpGet(url);
+                        r = hb ? parseHbHtml(h) : parse(h);
+                    }
+                    r.id = uid;   // geçmiş, linkteki anahtarla tutulur
                 } catch (Exception e) {
                     ContentValues cv = new ContentValues();
                     cv.put("zaman", t); cv.put("urun_id", uid); cv.put("url", url);
@@ -154,7 +199,7 @@ public class Scanner {
                 }
                 String prevSeller = null; Double prevPrice = null; boolean hasPrev = false;
                 try (Cursor c = db.rawQuery("SELECT satici, fiyat FROM olcum WHERE urun_id=? AND hata IS NULL ORDER BY id DESC LIMIT 1",
-                        new String[]{String.valueOf(r.id)})) {
+                        new String[]{r.id})) {
                     if (c.moveToFirst()) {
                         hasPrev = true;
                         prevSeller = c.getString(0);
@@ -185,8 +230,8 @@ public class Scanner {
                     db.insert("olay", null, ev);
                 }
                 if (!msgs.isEmpty()) {
-                    String title = "RainPoint: " + (r.kod != null && !r.kod.isEmpty() ? r.kod : r.ad);
-                    notify(ctx, (int) (r.id % 100000), title, String.join("\n", msgs));
+                    String title = site(r.id) + ": " + (r.ad != null && r.ad.length() > 40 ? r.ad.substring(0, 40) + "…" : r.ad);
+                    notify(ctx, Math.abs(r.id.hashCode() % 100000), title, String.join("\n", msgs));
                 }
             }
         } finally {
@@ -248,10 +293,11 @@ public class Scanner {
             SQLiteDatabase db = Store.get(ctx).getReadableDatabase();
             JSONArray rows = new JSONArray();
             for (String url : Store.urls(ctx)) {
-                long uid = Store.urlId(url);
-                String sid = String.valueOf(uid);
+                String uid = Store.key(url);
+                if (uid == null) continue;
+                String sid = uid;
                 JSONObject u = new JSONObject();
-                u.put("url", url); u.put("urun_id", uid);
+                u.put("url", url); u.put("urun_id", uid); u.put("site", site(uid));
                 try (Cursor c = db.rawQuery("SELECT ad,kod,satici,fiyat,liste_fiyat,stok,diger_saticilar,zaman FROM olcum " +
                         "WHERE urun_id=? AND hata IS NULL ORDER BY id DESC LIMIT 1", new String[]{sid})) {
                     if (c.moveToFirst()) {

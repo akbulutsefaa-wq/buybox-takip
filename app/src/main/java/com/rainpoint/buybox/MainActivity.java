@@ -97,7 +97,7 @@ public class MainActivity extends Activity {
 
     void toast(String m) { handler.post(() -> Toast.makeText(this, m, Toast.LENGTH_SHORT).show()); }
 
-    static final Pattern VALID = Pattern.compile("https://(www\\.)?trendyol\\.com/.+-p-\\d+.*");
+    static final Pattern VALID = Pattern.compile("https://(www\\.)?(trendyol|hepsiburada)\\.com/.+");
 
     class Bridge {
         @JavascriptInterface public String data() { return Scanner.dashboard(getApplicationContext()); }
@@ -112,10 +112,11 @@ public class MainActivity extends Activity {
             java.util.regex.Matcher m = Pattern.compile("https://\\S+").matcher(url);
             if (m.find()) url = m.group();
             if (!VALID.matcher(url).matches())
-                return "Geçerli bir Trendyol ürün linki girin (…-p-123456 içeren tam link)";
+                return "Geçerli bir Trendyol ya da Hepsiburada ürün linki girin";
             List<String> urls = Store.urls(getApplicationContext());
-            long id = Store.urlId(url);
-            for (String u : urls) if (Store.urlId(u) == id) return "Bu ürün zaten listede";
+            String id = Store.key(url);
+            if (id == null) return "Bu bir ürün sayfası linki değil (Trendyol: …-p-123456, Hepsiburada: …-pm-HBC…)";
+            for (String u : urls) if (id.equals(Store.key(u))) return "Bu ürün zaten listede";
             urls.add(url);
             Store.setUrls(getApplicationContext(), urls);
             scanAsync();
@@ -124,8 +125,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void remove(String id) {
             List<String> urls = Store.urls(getApplicationContext());
-            long uid = Long.parseLong(id);
-            urls.removeIf(u -> Store.urlId(u) == uid);
+            urls.removeIf(u -> id.equals(Store.key(u)));
             Store.setUrls(getApplicationContext(), urls);
             refreshUi();
         }

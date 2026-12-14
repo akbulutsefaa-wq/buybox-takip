@@ -25,6 +25,18 @@ public class Store extends SQLiteOpenHelper {
         "https://www.trendyol.com/rainpoint/itv305-mini-dijital-3-cikisli-hortum-su-zamanlayicisi-p-1100204874",
     };
 
+    static final String[] HB_URLS = {
+        "https://www.hepsiburada.com/bahce-sulama-zamanlayicisi-musluk-tipi-pilli-elektronik-dijital-zamanlayici-yuksek-kalite-pm-HBC00009B0W4B",
+        "https://www.hepsiburada.com/bahce-sulama-zamanlayicisi-musluk-tipi-pilli-elektronik-analog-zamanlayici-yuksek-kalite-pm-HBC0000F2EAWT",
+        "https://www.hepsiburada.com/rainpoint-2-cikisli-akilli-sulama-zamanlayici-bahce-musluk-timer-ip65-su-gecirmez-otomatik-sulama-pm-HBC0000E5WQCT",
+        "https://www.hepsiburada.com/itv105-mini-dijital-1-cikisli-hortum-su-zamanlayicisi-pm-HBC0000CZSNXP",
+        "https://www.hepsiburada.com/itv205-mini-dijital-2-cikisli-hortum-su-zamanlayicisi-pm-HBC0000CZSL0N",
+        "https://www.hepsiburada.com/rainpoint-itv305-mini-dijital-3-cikisli-hortum-su-zamanlayicisi-pm-HBC0000ODWECZ",
+        "https://www.hepsiburada.com/itv405-mini-dijital-4-cikisli-hortum-su-zamanlayicisi-pm-HBC0000CZSGW0",
+        "https://www.hepsiburada.com/htv213frf-mini-dijital-2-cikisli-wifi-li-kablosuz-hortum-su-zamanlayicisi-ve-mini-bux-hub-pm-HBC0000CZSW2B",
+        "https://www.hepsiburada.com/htv107b-mini-dijital-1-cikisli-bluetooth-lu-kablosuz-hortum-su-zamanlayicisi-pm-HBC0000CZS6AK",
+    };
+
     private static Store instance;
 
     static synchronized Store get(Context c) {
@@ -32,16 +44,20 @@ public class Store extends SQLiteOpenHelper {
         return instance;
     }
 
-    private Store(Context c) { super(c, "buybox.db", null, 1); }
+    private Store(Context c) { super(c, "buybox.db", null, 2); }
 
     @Override public void onCreate(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE olcum(id INTEGER PRIMARY KEY AUTOINCREMENT, zaman TEXT, urun_id INTEGER, url TEXT," +
+        db.execSQL("CREATE TABLE olcum(id INTEGER PRIMARY KEY AUTOINCREMENT, zaman TEXT, urun_id TEXT, url TEXT," +
                 " ad TEXT, kod TEXT, satici TEXT, fiyat REAL, liste_fiyat REAL, stok INTEGER, diger_saticilar TEXT, hata TEXT)");
         db.execSQL("CREATE INDEX ix_urun ON olcum(urun_id, id)");
-        db.execSQL("CREATE TABLE olay(id INTEGER PRIMARY KEY AUTOINCREMENT, zaman TEXT, urun_id INTEGER, ad TEXT, mesaj TEXT)");
+        db.execSQL("CREATE TABLE olay(id INTEGER PRIMARY KEY AUTOINCREMENT, zaman TEXT, urun_id TEXT, ad TEXT, mesaj TEXT)");
     }
 
-    @Override public void onUpgrade(SQLiteDatabase db, int o, int n) { }
+    @Override public void onUpgrade(SQLiteDatabase db, int o, int n) {
+        db.execSQL("DROP TABLE IF EXISTS olcum");
+        db.execSQL("DROP TABLE IF EXISTS olay");
+        onCreate(db);
+    }
 
     // ---------------------------------------------------------- ayarlar
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("ayarlar", Context.MODE_PRIVATE); }
@@ -51,12 +67,19 @@ public class Store extends SQLiteOpenHelper {
         String raw = prefs(c).getString("urunler", null);
         if (raw == null) {
             for (String u : DEFAULT_URLS) out.add(u);
+            for (String u : HB_URLS) out.add(u);
+            prefs(c).edit().putBoolean("hb_eklendi", true).apply();
             return out;
         }
         try {
             JSONArray a = new JSONArray(raw);
             for (int i = 0; i < a.length(); i++) out.add(a.getString(i));
         } catch (Exception ignored) { }
+        if (!prefs(c).getBoolean("hb_eklendi", false)) {   // eski sürümden gelenlere Hepsiburada ürünlerini bir kez ekle
+            for (String u : HB_URLS) out.add(u);
+            setUrls(c, out);
+            prefs(c).edit().putBoolean("hb_eklendi", true).apply();
+        }
         return out;
     }
 
@@ -72,10 +95,16 @@ public class Store extends SQLiteOpenHelper {
     static String tgToken(Context c) { return prefs(c).getString("telegram_bot_token", "").trim(); }
     static String tgChat(Context c) { return prefs(c).getString("telegram_chat_id", "").trim(); }
 
-    private static final Pattern ID = Pattern.compile("-p-(\\d+)");
+    private static final Pattern TY = Pattern.compile("trendyol\\.com/.*-p-(\\d+)");
+    private static final Pattern HB = Pattern.compile("hepsiburada\\.com/.*-pm?-([A-Za-z0-9]+)$");
 
-    static long urlId(String url) {
-        Matcher m = ID.matcher(url);
-        return m.find() ? Long.parseLong(m.group(1)) : -1;
+    /** Ürün anahtarı: "ty:953775524" ya da "hb:HBC00009B0W4B". Tanınmayan link için null. */
+    static String key(String url) {
+        String u = url.split("\\?")[0];
+        Matcher m = TY.matcher(u);
+        if (m.find()) return "ty:" + m.group(1);
+        m = HB.matcher(u);
+        if (m.find()) return "hb:" + m.group(1).toUpperCase(java.util.Locale.ROOT);
+        return null;
     }
 }

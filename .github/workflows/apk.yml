@@ -1,4 +1,4 @@
-name: APK derle
+name: APK ve Windows programi derle
 on:
   push:
     branches: [ main ]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: write
 jobs:
-  build:
+  apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,13 +16,37 @@ jobs:
         with: { gradle-version: '8.7' }
       - name: APK derle
         run: gradle assembleDebug --no-daemon
-      - name: Dosya adini duzenle
-        run: cp app/build/outputs/apk/debug/app-debug.apk BuyboxTakip.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk BuyboxTakip.apk
       - uses: actions/upload-artifact@v4
-        with: { name: BuyboxTakip-apk, path: BuyboxTakip.apk }
-      - name: Release olarak yayinla
-        uses: softprops/action-gh-release@v2
+        with: { name: apk, path: BuyboxTakip.apk }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Windows programi derle
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller curl_cffi
+          pyinstaller --onefile --name BuyboxTakip --collect-all curl_cffi masaustu/buybox_takip.py
+      - uses: actions/upload-artifact@v4
+        with: { name: exe, path: dist/BuyboxTakip.exe }
+
+  release:
+    needs: [ apk, windows ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.${{ github.run_number }}
-          name: Buybox Takip v2.0.${{ github.run_number }}
-          files: BuyboxTakip.apk
+          tag_name: v2.1.${{ github.run_number }}
+          name: Buybox Takip v2.1.${{ github.run_number }}
+          body: |
+            - **BuyboxTakip.apk**: Android telefon uygulamasi
+            - **BuyboxTakip.exe**: Windows bilgisayar programi (cift tiklayin, panel tarayicida acilir)
+          files: |
+            out/BuyboxTakip.apk
+            out/BuyboxTakip.exe

@@ -1,4 +1,8 @@
-# RainPoint Buybox Takip (Android)
+# RainPoint Buybox Takip (Trendyol + Hepsiburada)
 
-Trendyol'daki RainPoint musluk tipi sulama zamanlayıcılarının buybox satıcısını ve fiyatını takip eder.
-Her `main` push'unda GitHub Actions APK'yı derler ve **Releases** sayfasına `BuyboxTakip.apk` olarak koyar.
+Trendyol ve Hepsiburada'daki RainPoint musluk tipi sulama zamanlayıcılarının buybox satıcısını ve fiyatını takip eder.
+
+- `app/` — Android uygulaması → **BuyboxTakip.apk**
+- `masaustu/` — Bilgisayar programı → **BuyboxTakip.exe** (Windows) ya da `python masaustu/buybox_takip.py`
+
+Her `main` push'unda GitHub Actions ikisini de derler ve **Releases** sayfasına koyar.

@@ -127,12 +127,42 @@ public class WebFetcher {
                 + (nulls > 0 ? " · JS yanıtsız: " + nulls : ""));
     }
 
+    /**
+     * Açık duran Trendyol sayfasından yorumları yeniden eskiye okur; son 30/90 günün adedini ve satıcı dağılımını döndürür.
+     * Masaüstündeki yorum_ozeti() ile aynı hesap.
+     */
+    org.json.JSONObject fetchReviews(String id) throws Exception {
+        runOnMain(REVIEWS.replace("__ID__", id));
+        for (int i = 0; i < 40; i++) {
+            Thread.sleep(700);
+            String raw = runOnMain("window.__yorumSonuc||''");
+            String val = raw == null ? "" : new JSONArray("[" + raw + "]").optString(0, "");
+            if (val.startsWith("HATA")) throw new Exception(val);
+            if (!val.isEmpty()) return new org.json.JSONObject(val);
+        }
+        throw new Exception("Yorumlar okunamadı");
+    }
+
+    static final String REVIEWS = "(function(){window.__yorumSonuc='';(async function(){try{" +
+            "var G=864e5,now=Date.now(),y30=0,y90=0,ok=0,eski=now,bitti=false,s={};" +
+            "for(var n=0;n<15&&!bitti;n++){" +
+            "var r=await fetch('https://apigw.trendyol.com/discovery-storefront-trproductgw-service/api/review-read/product-reviews/detailed" +
+            "?contentId=__ID__&page='+n+'&pageSize=20&order=DESC&orderBy=LastModifiedDate&channelId=1&culture=tr-TR&storefrontId=1&countryCode=TR&language=tr');" +
+            "if(!r.ok)throw 'HTTP '+r.status;var l=((await r.json()).result||{}).reviews||[];if(!l.length){bitti=true;break}" +
+            "for(var i=0;i<l.length;i++){var x=l[i];eski=Math.min(eski,x.lastModifiedAt);" +
+            "if(now-x.lastModifiedAt>90*G){bitti=true;break}ok++;var a=now-x.createdAt;" +
+            "if(a<=90*G){y90++;var ad=x.seller&&x.seller.name;if(ad)s[ad]=(s[ad]||0)+1}if(a<=30*G)y30++}}" +
+            "if(!bitti){var g=Math.max((now-eski)/G,0.5);y90=null;if(g<30)y30=Math.round(ok/g*30)}" +
+            "window.__yorumSonuc=JSON.stringify({y30:y30,y90:y90,saticilar:Object.keys(s).map(function(k){return{ad:k,adet:s[k]}})" +
+            ".sort(function(a,b){return b.adet-a.adet}).slice(0,5)});" +
+            "}catch(e){window.__yorumSonuc='HATA '+e}})();return 1})()";
+
     /** Hepsiburada sayfasında buybox verisi id="reduxStore" betiğinde durur. */
     static String hbScript(String id) {
         return "(function(){try{var id='" + id + "';var el=document.getElementById('reduxStore');" +
                 "if(el){var s=JSON.parse(el.textContent).productState;var p=s&&s.product;" +
                 "if(p&&(String(p.productId).toUpperCase()===id||String(p.sku).toUpperCase()===id)){return JSON.stringify({product:{productId:p.productId,name:p.name,sku:p.sku," +
-                "merchantName:p.merchantName,prices:p.prices,isInStock:p.isInStock,media:(p.media||[]).slice(0,1),listings:(p.listings||[]).map(function(l){" +
+                "merchantName:p.merchantName,prices:p.prices,isInStock:p.isInStock,reviews:p.reviews,media:(p.media||[]).slice(0,1),listings:(p.listings||[]).map(function(l){" +
                 "return{merchantName:l.merchantName,prices:l.prices}})}})}}" +
                 "return 'WAIT:'+document.title;}catch(e){return 'WAIT:'+e}})()";
     }

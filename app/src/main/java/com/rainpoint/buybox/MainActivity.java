@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
             for (String u : urls) if (id.equals(Store.key(u))) return "Bu ürün zaten listede";
             urls.add(url);
             Store.setUrls(getApplicationContext(), urls);
-            scanAsync();
+            if (Scanner.running) Scanner.oncelik.add(url); else scanAsync();
             return "";
         }
 
@@ -135,6 +135,7 @@ public class MainActivity extends Activity {
                 JSONObject o = new JSONObject(json);
                 Store.prefs(getApplicationContext()).edit()
                         .putInt("aralik_dakika", Math.max(1, o.optInt("aralik_dakika", 15)))
+                        .putInt("yorum_katsayi", Math.max(1, o.optInt("yorum_katsayi", 20)))
                         .putString("benim_magazam", o.optString("benim_magazam", ""))
                         .putBoolean("bildirim", o.optBoolean("bildirim", true))
                         .putString("telegram_bot_token", o.optString("telegram_bot_token", ""))

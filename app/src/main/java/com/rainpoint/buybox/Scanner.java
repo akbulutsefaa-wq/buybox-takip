@@ -38,6 +38,8 @@ public class Scanner {
 
     static volatile boolean running = false;
     static volatile String lastScan = null;
+    /** Yeni eklenen linkler: süren taramada sıradaki ürün beklenmeden okunur. */
+    static final java.util.concurrent.ConcurrentLinkedQueue<String> oncelik = new java.util.concurrent.ConcurrentLinkedQueue<>();
 
     static String now() { return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()); }
 
@@ -75,6 +77,7 @@ public class Scanner {
 
     static class Result {
         String id, gorsel; String ad, kod, satici; Double fiyat, liste; boolean stok; JSONArray diger;
+        Integer satis3g, degerlendirme, yorum; String satisMetin;
     }
 
     static Result parse(String html) throws Exception {
@@ -131,7 +134,81 @@ public class Scanner {
         }
         Collections.sort(others, (a, b) -> Double.compare(a.optDouble("fiyat", 1e12), b.optDouble("fiyat", 1e12)));
         r.diger = new JSONArray(others);
+        satisOku(p, r);
         return r;
+    }
+
+    // ---------------------------------------------------------- satış hızı
+    private static final java.util.regex.Pattern SAYI =
+            java.util.regex.Pattern.compile("\\s*([\\d.,]+)\\s*(Mn|M|B)?", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** Trendyol'un kısalttığı adet: "1,5B+" -> 1500, "250+" -> 250. */
+    static Integer sayi(String v) {
+        java.util.regex.Matcher m = SAYI.matcher(v == null ? "" : v);
+        if (!m.lookingAt()) return null;
+        String b = m.group(2) == null ? "" : m.group(2).toLowerCase(Locale.ROOT);
+        double kat = b.equals("b") ? 1000 : b.isEmpty() ? 1 : 1000000;
+        try { return (int) Math.round(Double.parseDouble(m.group(1).replace(".", "").replace(",", ".")) * kat); }
+        catch (NumberFormatException e) { return null; }
+    }
+
+    static Integer tam(JSONObject o, String k) { return o == null || o.isNull(k) ? null : (Integer) o.optInt(k); }
+
+    static void satisOku(JSONObject p, Result r) {
+        JSONObject rs = p.optJSONObject("ratingScore");
+        r.degerlendirme = tam(rs, "totalCount");
+        r.yorum = tam(rs, "commentCount");
+        JSONObject sp = p.optJSONObject("socialProofV2");
+        sp = sp == null ? null : sp.optJSONObject("data");
+        sp = sp == null ? null : sp.optJSONObject("socialProofs");
+        if (sp == null) return;
+        for (java.util.Iterator<String> it = sp.keys(); it.hasNext(); ) {
+            JSONArray a = sp.optJSONArray(it.next());
+            if (a != null) for (int k = 0; k < a.length(); k++) {
+                JSONObject x = a.optJSONObject(k);
+                if (x == null || !"orderCountL3D".equals(x.optString("key"))) continue;
+                r.satisMetin = x.optString("value");
+                r.satis3g = sayi(r.satisMetin);
+            }
+        }
+    }
+
+    /** Günde ürün başına tek satır. Yorum tarihleri Trendyol'da günde bir kez okunur. */
+    static void hizKaydet(SQLiteDatabase db, WebFetcher wf, boolean webOk, Result r, String t) {
+        String gun = t.substring(0, 10);
+        String[] key = {r.id, gun};
+        db.execSQL("INSERT OR IGNORE INTO hiz(urun_id, gun) VALUES(?,?)", key);
+        ContentValues cv = new ContentValues();
+        cv.put("zaman", t); cv.put("satis3g", r.satis3g); cv.put("satis_metin", r.satisMetin);
+        if (r.degerlendirme != null) cv.put("degerlendirme", r.degerlendirme);
+        if (r.yorum != null) cv.put("yorum", r.yorum);
+        boolean gerekli = webOk && r.id.startsWith("ty:");
+        if (gerekli) try (Cursor c = db.rawQuery("SELECT y30 FROM hiz WHERE urun_id=? AND gun=?", key)) {
+            gerekli = c.moveToFirst() && c.isNull(0);
+        }
+        if (gerekli) try {
+            JSONObject y = wf.fetchReviews(r.id.substring(3));
+            cv.put("y30", y.getInt("y30"));
+            cv.put("y90", tam(y, "y90"));
+            cv.put("saticilar", y.getJSONArray("saticilar").toString());
+        } catch (Exception ignored) { }   // yorumlar okunamasa da buybox takibi sürsün
+        db.update("hiz", cv, "urun_id=? AND gun=?", key);
+    }
+
+    static JSONArray hizGecmisi(SQLiteDatabase db, String uid) throws Exception {
+        JSONArray a = new JSONArray();
+        try (Cursor c = db.rawQuery("SELECT * FROM (SELECT gun,satis_metin,satis3g,degerlendirme,yorum,y30,y90,saticilar FROM hiz " +
+                "WHERE urun_id=? ORDER BY gun DESC LIMIT 90) ORDER BY gun", new String[]{uid})) {
+            while (c.moveToNext()) {
+                JSONObject o = new JSONObject();
+                o.put("gun", c.getString(0));
+                o.put("satis_metin", c.isNull(1) ? JSONObject.NULL : c.getString(1));
+                for (int k = 2; k <= 6; k++) o.put(c.getColumnName(k), c.isNull(k) ? JSONObject.NULL : (Object) c.getInt(k));
+                o.put("saticilar", c.isNull(7) ? new JSONArray() : new JSONArray(c.getString(7)));
+                a.put(o);
+            }
+        }
+        return a;
     }
 
     /** Hepsiburada: sayfadaki reduxStore içinden gelen ürün nesnesi. */
@@ -160,6 +237,7 @@ public class Scanner {
         }
         Collections.sort(others, (a, b) -> Double.compare(a.optDouble("fiyat", 1e12), b.optDouble("fiyat", 1e12)));
         r.diger = new JSONArray(others);
+        r.degerlendirme = tam(p.optJSONObject("reviews"), "customerReviewCount");
         return r;
     }
 
@@ -183,9 +261,17 @@ public class Scanner {
         boolean webOk;
         try { wf.open(); webOk = true; } catch (Exception e) { webOk = false; }
         try {
-            List<String> urls = Store.urls(ctx);
-            for (int n = 0; n < urls.size(); n++) {
-                String url = urls.get(n);
+            java.util.LinkedList<String> sira = new java.util.LinkedList<>();
+            int yeni = 0;
+            for (String u : Store.urls(ctx)) {      // hiç okunmamış ürünler önce
+                boolean okundu;
+                try (Cursor c = db.rawQuery("SELECT 1 FROM olcum WHERE urun_id=? AND hata IS NULL LIMIT 1",
+                        new String[]{String.valueOf(Store.key(u))})) { okundu = c.moveToFirst(); }
+                if (okundu) sira.add(u); else sira.add(yeni++, u);
+            }
+            for (int n = 0; !sira.isEmpty() || !oncelik.isEmpty(); n++) {
+                String url = oncelik.poll();
+                if (url == null) url = sira.poll();
                 if (n > 0) try { Thread.sleep(1500 + rnd.nextInt(2000)); } catch (InterruptedException ignored) { }
                 String uid = Store.key(url);
                 if (uid == null) continue;
@@ -222,6 +308,7 @@ public class Scanner {
                 cv.put("satici", r.satici); cv.put("fiyat", r.fiyat); cv.put("liste_fiyat", r.liste);
                 cv.put("stok", r.stok ? 1 : 0); cv.put("diger_saticilar", r.diger.toString()); cv.put("gorsel", r.gorsel);
                 db.insert("olcum", null, cv);
+                hizKaydet(db, wf, webOk, r, t);
 
                 List<String> msgs = new ArrayList<>();
                 if (hasPrev) {
@@ -336,6 +423,7 @@ public class Scanner {
                     }
                 }
                 u.put("gecmis", hist);
+                u.put("hiz", hizGecmisi(db, sid));
                 if (hist.length() > 0) { u.put("min", mn); u.put("max", mx); }
                 try (Cursor c = db.rawQuery("SELECT zaman FROM olay WHERE urun_id=? ORDER BY id DESC LIMIT 1", new String[]{sid})) {
                     if (c.moveToFirst()) u.put("son_degisim", c.getString(0));
@@ -352,6 +440,7 @@ public class Scanner {
             }
             JSONObject ay = new JSONObject();
             ay.put("aralik_dakika", Store.interval(ctx));
+            ay.put("yorum_katsayi", Store.reviewRatio(ctx));
             ay.put("benim_magazam", Store.myStore(ctx));
             ay.put("bildirim", Store.notifyOn(ctx));
             ay.put("telegram_bot_token", Store.tgToken(ctx));

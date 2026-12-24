@@ -33,7 +33,7 @@ BASE = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.p
 CONFIG_PATH = os.path.join(BASE, "ayarlar.json")
 DB_PATH = os.path.join(BASE, "buybox_gecmis_v2.db")
 PORT = 8765
-SURUM = "2.3"
+SURUM = "2.4"
 UYARI = ""   # panelde gösterilecek uyarı (ör. eski sürüm hâlâ açık)
 
 DEFAULT_CONFIG = {
@@ -42,6 +42,7 @@ DEFAULT_CONFIG = {
     "masaustu_bildirim": True,
     "telegram_bot_token": "",
     "telegram_chat_id": "",
+    "yorum_katsayi": 20,          # kaç satışa bir yorum geldiği (satış hızı tahmini için)
     "urunler": [
         "https://www.trendyol.com/rainpoint/bahce-sulama-zamanlayicisi-musluk-tipi-pilli-elektronik-dijital-zamanlayici-yuksek-kalite-p-953775524",
         "https://www.trendyol.com/rainpoint/bahce-sulama-zamanlayicisi-1-cikisli-musluk-tipi-pilli-elektronik-dijital-zamanlayici-p-1163822641",
@@ -77,6 +78,7 @@ HEADERS = {
 lock = threading.Lock()
 state = {"son_tarama": None, "sonraki_tarama": None, "taraniyor": False, "hata": None}
 wake = threading.Event()
+oncelik = []   # yeni eklenen linkler: sıradaki ürün beklenmeden taranır
 
 
 # ---------------------------------------------------------------- ayarlar
@@ -121,6 +123,10 @@ def init_db():
         con.execute("""CREATE TABLE IF NOT EXISTS olay(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             zaman TEXT, urun_id TEXT, ad TEXT, mesaj TEXT)""")
+        con.execute("""CREATE TABLE IF NOT EXISTS hiz(
+            urun_id TEXT, gun TEXT, zaman TEXT, satis3g INTEGER, satis_metin TEXT,
+            degerlendirme INTEGER, yorum INTEGER, y30 INTEGER, y90 INTEGER, saticilar TEXT,
+            PRIMARY KEY(urun_id, gun))""")
 
 
 # ---------------------------------------------------------------- çekme
@@ -139,6 +145,99 @@ def http_get(url):
 
 
 PROPS_KEY = 'window["__envoy__SHARED_PROPS"]='
+
+
+# ---------------------------------------------------------------- satış hızı
+def sayi(v):
+    """Trendyol'un kısalttığı adet: '1,5B+' -> 1500, '250+' -> 250, '2Mn' -> 2000000."""
+    m = re.match(r"\s*([\d.,]+)\s*(Mn|M|B)?", str(v or ""), re.I)
+    if not m:
+        return None
+    kat = {"b": 1000, "m": 1000000, "mn": 1000000}.get((m.group(2) or "").lower(), 1)
+    try:
+        return int(round(float(m.group(1).replace(".", "").replace(",", ".")) * kat))
+    except ValueError:
+        return None
+
+
+def ty_hiz(p):
+    d = {}
+    for liste in (((p.get("socialProofV2") or {}).get("data") or {}).get("socialProofs") or {}).values():
+        for x in liste or []:
+            if x.get("key") == "orderCountL3D":
+                d["satis_metin"], d["satis3g"] = x.get("value"), sayi(x.get("value"))
+    rs = p.get("ratingScore") or {}
+    d["degerlendirme"], d["yorum"] = rs.get("totalCount"), rs.get("commentCount")
+    return d
+
+
+YORUM_API = ("https://apigw.trendyol.com/discovery-storefront-trproductgw-service/api/review-read/product-reviews/detailed"
+             "?contentId={}&page={}&pageSize=20&order=DESC&orderBy=LastModifiedDate&channelId=1"
+             "&culture=tr-TR&storefrontId=1&countryCode=TR&language=tr")
+GUN_MS = 86400000
+
+
+def yorum_ozeti(sayfa_getir, simdi_ms, max_sayfa=15):
+    """Yeniden eskiye sıralı yorumlardan son 30/90 günün adedini ve satıcı dağılımını çıkarır."""
+    y30 = y90 = okunan = 0
+    saticilar, en_eski, bitti = {}, simdi_ms, False
+    for n in range(max_sayfa):
+        liste = sayfa_getir(n)
+        if not liste:
+            bitti = True
+            break
+        for r in liste:
+            en_eski = min(en_eski, r["lastModifiedAt"])
+            if simdi_ms - r["lastModifiedAt"] > 90 * GUN_MS:
+                bitti = True
+                break
+            okunan += 1
+            yas = simdi_ms - r["createdAt"]
+            if yas <= 90 * GUN_MS:
+                y90 += 1
+                ad = (r.get("seller") or {}).get("name")
+                if ad:
+                    saticilar[ad] = saticilar.get(ad, 0) + 1
+            if yas <= 30 * GUN_MS:
+                y30 += 1
+        if bitti:
+            break
+    if not bitti:      # çok yorumlu ürün: okunan kısım 90 günü kapsamıyor
+        gun = max((simdi_ms - en_eski) / GUN_MS, 0.5)
+        y90 = None
+        if gun < 30:
+            y30 = round(okunan / gun * 30)
+    ilk = sorted(saticilar.items(), key=lambda x: -x[1])[:5]
+    return {"y30": y30, "y90": y90, "saticilar": [{"ad": a, "adet": c} for a, c in ilk]}
+
+
+def yorumlari_cek(uid):
+    def sayfa(n):
+        if n:
+            time.sleep(0.4)
+        j = json.loads(http_get(YORUM_API.format(uid[3:], n)))
+        return (j.get("result") or {}).get("reviews") or []
+    return yorum_ozeti(sayfa, int(time.time() * 1000))
+
+
+def hiz_kaydet(con, uid, now, h):
+    """Günde ürün başına tek satır; gün içindeki yeni okuma eskisini günceller, boş değer eskisini silmez."""
+    con.execute("INSERT OR IGNORE INTO hiz(urun_id, gun) VALUES(?,?)", (uid, now[:10]))
+    con.execute("""UPDATE hiz SET zaman=?, satis3g=?, satis_metin=?, degerlendirme=COALESCE(?,degerlendirme),
+                   yorum=COALESCE(?,yorum) WHERE urun_id=? AND gun=?""",
+                (now, h.get("satis3g"), h.get("satis_metin"), h.get("degerlendirme"), h.get("yorum"), uid, now[:10]))
+    if h.get("y30") is not None:
+        con.execute("UPDATE hiz SET y30=?, y90=?, saticilar=? WHERE urun_id=? AND gun=?",
+                    (h["y30"], h["y90"], json.dumps(h["saticilar"], ensure_ascii=False), uid, now[:10]))
+
+
+def yorum_gerekli(uid, now):
+    """Yorum tarihleri günde bir kez okunur."""
+    if not uid.startswith("ty:"):
+        return False
+    with db() as con:
+        r = con.execute("SELECT y30 FROM hiz WHERE urun_id=? AND gun=?", (uid, now[:10])).fetchone()
+    return not r or r["y30"] is None
 
 
 def _price(p):
@@ -186,6 +285,7 @@ def parse_product(html):
         "liste_fiyat": (price.get("originalPrice") or {}).get("value"),
         "stok": 1 if (wv.get("inStock", p.get("inStock"))) else 0,
         "diger": others,
+        "hiz": ty_hiz(p),
     }
 
 
@@ -221,6 +321,7 @@ def parse_hb(html):
         "fiyat": float(pr[0]["value"]) if pr else None, "liste_fiyat": None,
         "stok": 1 if p.get("isInStock", True) else 0, "diger": others,
         "gorsel": ((p.get("media") or [{}])[0].get("url") or "").replace("{size}", "300") or None,
+        "hiz": {"degerlendirme": (p.get("reviews") or {}).get("customerReviewCount")},
     }
 
 
@@ -268,9 +369,15 @@ def scan_once():
     state["taraniyor"] = True
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     try:
-        for n, url in enumerate(cfg["urunler"]):
+        with db() as con:   # hiç okunmamış ürünler önce
+            okunan = {r[0] for r in con.execute("SELECT DISTINCT urun_id FROM olcum WHERE hata IS NULL")}
+        sira = sorted(cfg["urunler"], key=lambda u: url_id(u) in okunan)
+        n = 0
+        while oncelik or sira:
+            url = oncelik.pop(0) if oncelik else sira.pop(0)
             if n:
                 time.sleep(random.uniform(2, 5))  # siteyi yormamak için
+            n += 1
             uid = url_id(url)
             if not uid:
                 continue
@@ -279,6 +386,11 @@ def scan_once():
                 d = parse_hb(html) if uid and uid.startswith("hb:") else parse_product(html)
                 d["urun_id"] = uid
                 err = None
+                if yorum_gerekli(uid, now):
+                    try:
+                        d["hiz"].update(yorumlari_cek(uid))
+                    except Exception as e:   # yorumlar okunamasa da buybox takibi sürsün
+                        print("Yorumlar okunamadı:", uid, str(e)[:120])
             except Exception as e:
                 d, err = None, str(e)[:300]
             with lock, db() as con:
@@ -290,6 +402,7 @@ def scan_once():
                                VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
                             (now, d["urun_id"], url, d["ad"], d["kod"], d["satici"], d["fiyat"],
                              d["liste_fiyat"], d["stok"], json.dumps(d["diger"], ensure_ascii=False), d.get("gorsel")))
+                hiz_kaydet(con, uid, now, d["hiz"])
                 msgs = []
                 if prev:
                     if prev["satici"] != d["satici"]:
@@ -346,13 +459,17 @@ def dashboard_data():
             if ok:
                 row.update(ad=ok["ad"], kod=ok["kod"], satici=ok["satici"], fiyat=ok["fiyat"],
                            liste_fiyat=ok["liste_fiyat"], stok=ok["stok"], zaman=ok["zaman"])
+            row["hiz"] = [{**dict(h), "saticilar": json.loads(h["saticilar"] or "[]")} for h in con.execute(
+                """SELECT gun,satis3g,satis_metin,degerlendirme,yorum,y30,y90,saticilar FROM hiz
+                   WHERE urun_id=? ORDER BY gun DESC LIMIT 90""", (uid,)).fetchall()][::-1]
             if hist:
                 row.update(min=min(hist), max=max(hist))
             rows.append(row)
         events = [dict(r) for r in con.execute("SELECT zaman, ad, mesaj FROM olay ORDER BY id DESC LIMIT 50")]
     ay = {"aralik_dakika": cfg.get("aralik_dakika"), "benim_magazam": cfg.get("benim_magazam", ""),
           "bildirim": bool(cfg.get("masaustu_bildirim")), "telegram_bot_token": cfg.get("telegram_bot_token", ""),
-          "telegram_chat_id": cfg.get("telegram_chat_id", ""), "tarayici_goster": False}
+          "telegram_chat_id": cfg.get("telegram_chat_id", ""), "tarayici_goster": False,
+          "yorum_katsayi": cfg.get("yorum_katsayi") or 20}
     return {"urunler": rows, "olaylar": events, "ayarlar": ay,
             "taraniyor": state["taraniyor"], "son_tarama": state["son_tarama"],
             "surum": SURUM, "uyari": UYARI}
@@ -415,7 +532,10 @@ class H(BaseHTTPRequestHandler):
             if url_id(url) not in [url_id(u) for u in cfg["urunler"]]:
                 cfg["urunler"].append(url)
                 save_config(cfg)
-            wake.set()
+                if state["taraniyor"]:
+                    oncelik.append(url)
+                else:
+                    wake.set()
         elif path == "/api/sil":
             uid = body.get("urun_id")
             cfg["urunler"] = [u for u in cfg["urunler"] if url_id(u) != uid]
@@ -423,7 +543,7 @@ class H(BaseHTTPRequestHandler):
         elif path == "/api/ayar":
             if "bildirim" in body:
                 body["masaustu_bildirim"] = bool(body["bildirim"])
-            for k in ("aralik_dakika", "benim_magazam", "masaustu_bildirim", "telegram_bot_token", "telegram_chat_id"):
+            for k in ("aralik_dakika", "benim_magazam", "masaustu_bildirim", "telegram_bot_token", "telegram_chat_id", "yorum_katsayi"):
                 if k in body:
                     cfg[k] = body[k]
             cfg["aralik_dakika"] = max(1, float(cfg.get("aralik_dakika") or 5))

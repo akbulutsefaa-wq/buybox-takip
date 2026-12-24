@@ -65,6 +65,11 @@ input[type=text],input[type=number]{width:100%;padding:10px;border:1px solid var
 .msg{font-size:13px;color:var(--mut);margin-top:8px}
 .hint{font-size:12px;color:var(--mut);margin-top:10px;line-height:1.5}
 .hide{display:none}
+.hz{font-size:12.5px;margin-top:8px;cursor:pointer}.hz b{font-weight:700}
+.sv{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:6px;background:#f0f2f6;color:var(--mut)}
+.sv.s4,.sv.s3{background:var(--goodb);color:var(--good)}.sv.s2{background:#fff6da;color:#946200}.sv.s1,.sv.s0{background:var(--badb);color:var(--bad)}
+.hc .big{font-size:20px;font-weight:800;margin-top:6px}.hc ul{margin:8px 0 0;padding-left:18px;font-size:13.5px}.hc li{margin:4px 0}
+.hc.sec1{border:2px solid var(--ink)}
 .grid .card:last-child{margin-bottom:0}
 body.desk .mob{display:none}
 @media(min-width:900px){main{max-width:1500px;margin:0 auto;padding:18px 22px 40px}header{padding:16px 22px 12px}
@@ -75,7 +80,7 @@ body.desk .mob{display:none}
 <header>
  <div class="top"><h1>RainPoint Buybox</h1><button class="scan" onclick="Android.scanNow()">↻ Tara</button></div>
  <div class="st" id="st">yükleniyor…</div>
- <div class="tabs"><button class="on" data-t="p">Ürünler</button><button data-t="e">Değişiklikler</button><button data-t="a">Ayarlar</button></div>
+ <div class="tabs"><button class="on" data-t="p">Ürünler</button><button data-t="h">Satış hızı</button><button data-t="e">Değişiklikler</button><button data-t="a">Ayarlar</button></div>
 </header>
 <main>
  <section id="p">
@@ -83,6 +88,13 @@ body.desk .mob{display:none}
   <div class="sum" id="sum"></div>
   <div class="flt"><button class="on" data-f="">Tümü</button><button class="ty" data-f="Trendyol">Trendyol</button><button class="hb" data-f="Hepsiburada">Hepsiburada</button></div>
   <div id="list"></div>
+ </section>
+ <section id="h" class="hide">
+  <div class="box"><b>Ürün linkiyle satış hızı analizi</b>
+   <label>Trendyol ya da Hepsiburada ürün linki</label><input type="text" id="hurl" placeholder="https://…">
+   <div class="row"><button onclick="analiz()">Ekle ve analiz et</button></div><div class="msg" id="hm"></div></div>
+  <div id="hsec"></div><div id="hlist"></div>
+  <div class="hint">Trendyol "3 günde X+ satıldı" bilgisini yalnızca çok satan ürünlerde gösterir. Diğerlerinde hız, yorumların tarihinden tahmin edilir: 24 Aralık 2026'da çok satan 19 üründe bir yoruma en az 9-72 satış düştüğü ölçüldü (ortanca 18). Sonuç bu yüzden geniş bir aralıktır. Kendi ürünlerinizin gerçek oranını Ayarlar'a yazarsanız aralık daralır. Adetler ürün sayfasındaki tüm satıcıların toplamıdır.</div>
  </section>
  <section id="e" class="hide"><div class="box" id="ev">Henüz değişiklik yok.</div></section>
  <section id="a" class="hide">
@@ -94,6 +106,7 @@ body.desk .mob{display:none}
   <div class="box">
    <b>Ayarlar</b>
    <label>Tarama aralığı (dakika)</label><input type="number" id="ar" min="1" step="1" inputmode="numeric">
+   <label>Kaç satışa bir yorum geliyor? (20 = genel varsayım)</label><input type="number" id="yk" min="1" step="1" inputmode="numeric">
    <label>Benim mağazam (buybox kaybında uyarı)</label><input type="text" id="mm" placeholder="Mağaza adınız">
    <label class="chk"><input type="checkbox" id="mb"> Bildirim göster</label>
    <label class="chk mob"><input type="checkbox" id="tg"> Tarayıcıyı göster (sorun giderme)</label>
@@ -113,11 +126,57 @@ const esc=s=>(s??'').toString().replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','
 const model=u=>{const m=(u.ad||'').match(/\b(ITV|HTV|HCT|ITC)[\s-]?\d+[A-Z]*\b/i);if(m)return m[0].replace(/\s|-/g,'').toUpperCase();
  const n=(u.ad||'').toLowerCase();if(n.includes('analog'))return 'Analog';if(/4[\s-]?çıkış/.test(n))return '4 çıkışlı';if(/2[\s-]?çıkış/.test(n))return '2 çıkışlı';if(n.includes('musluk tipi'))return 'Musluk tipi';return u.kod||''};
 let prev={},filled=false,flt='';
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));['p','e','a'].forEach(t=>$(t).classList.toggle('hide',t!==b.dataset.t))});
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));['p','h','e','a'].forEach(t=>$(t).classList.toggle('hide',t!==b.dataset.t))});
 document.querySelectorAll('.flt button').forEach(b=>b.onclick=()=>{flt=b.dataset.f;document.querySelectorAll('.flt button').forEach(x=>x.classList.toggle('on',x===b));load()});
 function delta(h){if(!h||h.length<2)return'';const a=h[h.length-1];let i=h.length-2;while(i>=0&&h[i]===a)i--;if(i<0)return'';const d=a-h[i];
  return `<span class="dl ${d>0?'up':'dn'}">${d>0?'▲':'▼'} ${tl(Math.abs(d)).replace(' TL','')}</span>`}
-function card(u,me){
+const SEV=['Çok yavaş','Yavaş','Orta','Hızlı','Çok hızlı'];
+const nf=v=>v>=10?Math.round(v).toLocaleString('tr-TR'):v>=1?(Math.round(v*10)/10).toLocaleString('tr-TR'):v.toLocaleString('tr-TR',{maximumFractionDigits:2});
+const sev=g=>g>=100?4:g>=20?3:g>=5?2:g>=1?1:0;
+const gunFark=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
+/* Bir ürünün satış hızı yorumu. k: kaç satışa bir yorum. Varsayılan 20'de aralık ölçülen 10-50; kullanıcı kendi oranını yazdıysa ±%50. */
+function hiz(u,k){
+ const H=u.hiz||[],s=H[H.length-1],n=[];if(!s)return null;
+ const yl=[...H].reverse().find(x=>x.y30!=null&&gunFark(x.gun,s.gun)<=3),a=.5,b=k===20?2.5:1.5;
+ let r={n,sira:-1};
+ const ay=y=>({lo:y*k*a,mid:y*k,hi:y*k*b});
+ if(s.satis3g){const g=s.satis3g/3;r={n,sv:sev(g),sira:g,bas:`Günde en az ~${nf(g)} adet`,guv:'Yüksek'};
+  n.push(`Trendyol'da görünen: 3 günde ${(s.satis_metin||'').replace(/B/,' bin').replace(/Mn/,' milyon')} satıldı. Bu alt sınırdır, gerçek adet daha yüksek olabilir.`)}
+ else if(yl){const y=yl.y30,t=ay(y);
+  if(y===0){r={n,sv:0,sira:0,bas:'Satış belirtisi yok',guv:'Düşük'};n.push('Son 30 günde hiç yorum gelmemiş. Satış durmuş ya da çok az.')}
+  else{r={n,sv:sev(t.mid/30),sira:t.mid/30,bas:`Ayda ~${nf(t.lo)}-${nf(t.hi)} adet`,guv:y>=10?'Orta':'Düşük'};
+   n.push(`Son 30 günde ${yl.y90==null?'yaklaşık ':''}${y} yorum geldi. ${k} satışa 1 yorum varsayımıyla tahmin edildi (günde ~${nf(t.lo/30)}-${nf(t.hi/30)}).`);
+   if(y<10)n.push('Yorum sayısı az olduğu için sonuç şansa çok bağlı.')}
+  if(u.site==='Trendyol')n.push('Trendyol bu üründe "3 günde satıldı" bilgisi göstermiyor. Çok satanlar düzeyinde olmayabilir.')}
+ else{const f=H.find(x=>x.degerlendirme!=null),g=f?gunFark(f.gun,s.gun):0;
+  if(!f||s.degerlendirme==null){r.bas='Veri okunamadı';n.push('Değerlendirme bilgisi alınamadı. Sonraki taramada yeniden denenecek.')}
+  else if(g<7){r.bas='Veri toplanıyor';n.push(`Şu an ${s.degerlendirme} değerlendirme var. ${u.site==='Hepsiburada'?'Hepsiburada satış adedi göstermiyor; hız':'Yorum tarihleri okunamadı; hız'}, değerlendirme artışından hesaplanır. En az 7 günlük kayıt gerekiyor (${g}/7).`)}
+  else{const art=Math.max(0,s.degerlendirme-f.degerlendirme),y=art/g*30,t=ay(y);
+   r=art?{n,sv:sev(t.mid/30),sira:t.mid/30,bas:`Ayda ~${nf(t.lo)}-${nf(t.hi)} adet`,guv:'Düşük'}:{n,sv:0,sira:0,bas:'Satış belirtisi yok',guv:'Düşük'};
+   n.push(`${g} günde ${art} yeni değerlendirme geldi.`)}}
+ if(yl&&yl.y90!=null&&yl.y90>=6){const once=(yl.y90-yl.y30)/2,o=once?yl.y30/once:9;
+  n.push((o>=1.3?'📈 Hızlanıyor':o<=.7?'📉 Yavaşlıyor':'➡ Sabit')+`: son 30 günde ${yl.y30}, önceki iki ayda aylık ortalama ${nf(once)} yorum.`)}
+ if(yl&&yl.saticilar.length){const T=yl.saticilar.reduce((x,y)=>x+y.adet,0);
+  n.push('Son yorumların satıcısı: '+yl.saticilar.slice(0,4).map(x=>`${x.ad} (${x.adet})`).join(', ')+(T<10?'. Örnek az, pay olarak okumayın.':'.'))}
+ const w=H.find(x=>x.degerlendirme!=null&&gunFark(x.gun,s.gun)<=7);
+ if(w&&w!==s&&s.degerlendirme!=null&&(yl||s.satis3g))n.push(`Kayıtlı son ${gunFark(w.gun,s.gun)} günde değerlendirme artışı: +${Math.max(0,s.degerlendirme-w.degerlendirme)}.`);
+ return r}
+const rozet=h=>h.sv==null?`<span class="sv">${esc(h.bas)}</span>`:`<span class="sv s${h.sv}">${SEV[h.sv]}</span>`;
+function hkart(u,k,sec){const h=hiz(u,k),hb=u.site==='Hepsiburada';
+ return `<div class="card hc ${hb?'hb':'ty'} ${sec?'sec1':''}"><div class="body"><div class="meta"><span class="chip">${esc(u.site)}</span>${model(u)?`<span class="model">${esc(model(u))}</span>`:''}${h?rozet(h):''}</div>
+  <div class="nm" onclick="Android.open('${esc(u.url)}')">${esc(u.ad||u.url)}</div>
+  ${h?`${h.sv!=null?`<div class="big">${esc(h.bas)}</div><span class="small">Güven: ${h.guv}</span>`:''}<ul>${h.n.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:
+   u.hata?`<div class="err">Okunamadı: ${esc(u.hata)}</div>`:'<div class="msg">Taranıyor, sonuç birazdan burada görünecek…</div>'}</div></div>`}
+let secili=null,bek=0;
+const anahtar=v=>{const x=(v.match(/https:\/\/\S+/)||[v])[0].split('?')[0];let m=x.match(/trendyol\.com\/.*-p-(\d+)/);if(m)return 'ty:'+m[1];m=x.match(/hepsiburada\.com\/.*-pm?-([A-Za-z0-9]+)$/);return m?'hb:'+m[1].toUpperCase():null};
+function analiz(){const v=$('hurl').value.trim(),id=anahtar(v);
+ if(!id){$('hm').textContent='Bu bir ürün sayfası linki değil. Tarayıcıdaki ürün sayfasının tam linkini yapıştırın.';return}
+ let var_=false;try{var_=JSON.parse(Android.data()).urunler.some(u=>u.urun_id===id)}catch(e){}
+ if(!var_){const e=Android.add(v);if(e){$('hm').textContent=e;return}}
+ $('hm').textContent=var_?'Bu ürün zaten takipte, sonucu aşağıda.':'Takibe eklendi.';$('hurl').value='';secili=id;load();
+ clearInterval(bek);let c=0;bek=setInterval(()=>{load();if(++c>40)clearInterval(bek)},3000)}
+function card(u,me,k){
+ const hh=hiz(u,k);
  const sig=u.satici+'|'+u.fiyat,ch=prev[u.urun_id]&&prev[u.urun_id]!==sig;prev[u.urun_id]=sig;
  const hb=u.site==='Hepsiburada',isMe=me&&(u.satici||'').toLowerCase()===me,meIn=me&&u.diger.some(o=>(o.satici||'').toLowerCase()===me);
  const r=u.diger[0],diff=r&&r.fiyat!=null&&u.fiyat!=null?r.fiyat-u.fiyat:null;
@@ -131,6 +190,7 @@ function card(u,me){
    ${isMe?'<span class="mine ok">✓ Buybox sizde</span>':meIn?'<span class="mine no">✕ Buybox rakipte</span>':''}
    <div class="rival">${r?`En yakın rakip: <b>${esc(r.satici)}</b> ${tl(r.fiyat)}${diff!=null?` (${diff>=0?'+':''}${tl(diff)})`:''}`:'Başka satıcı yok'}
     ${u.diger.length>1?`<div>${u.diger.slice(1).map(o=>`<span class="tag ${me&&(o.satici||'').toLowerCase()===me?'me':''}">${esc(o.satici)}: ${tl(o.fiyat)}</span>`).join('')}</div>`:''}</div>
+   ${hh?`<div class="hz" onclick="document.querySelector('.tabs [data-t=h]').click()">Satış hızı: ${rozet(hh)}${hh.sv!=null?` ${esc(hh.bas)}`:''}</div>`:''}
    ${u.hata?`<div class="err">Son deneme hatası: ${esc(u.hata)}</div>`:''}
    <div class="foot"><span class="small">${u.zaman?'güncellendi '+esc(u.zaman.slice(11,16)):'henüz taranmadı'}${u.min!=null?' · en düşük '+tl(u.min):''}</span><button class="x" onclick="sil('${esc(u.urun_id)}')">Çıkar</button></div>
   </div></div>`}
@@ -138,6 +198,10 @@ function load(){
  let d;try{d=JSON.parse(Android.data())}catch(e){$('st').textContent='Hata: '+e;return}
  if(d.hata){$('st').textContent='Hata: '+d.hata;return}
  const me=(d.ayarlar.benim_magazam||'').trim().toLowerCase();
+ const k=+d.ayarlar.yorum_katsayi||20,su=d.urunler.find(u=>u.urun_id===secili);
+ if(su&&(su.hiz||[]).length)clearInterval(bek);
+ $('hsec').innerHTML=su?hkart(su,k,true):'';
+ $('hlist').innerHTML='<div class="sec">Takip edilen ürünler <small>hızlıdan yavaşa</small></div><div class="grid">'+d.urunler.filter(u=>u!==su).map(u=>[u,(hiz(u,k)||{sira:-2}).sira]).sort((a,b)=>b[1]-a[1]).map(x=>hkart(x[0],k)).join('')+'</div>';
  $('uyari').textContent=d.uyari||'';$('uyari').classList.toggle('hide',!d.uyari);
  $('st').innerHTML=`<span class="dot ${d.taraniyor?'run':''}"></span>`+(d.taraniyor?'Taranıyor… · ':'')+'Son tarama: '+(d.son_tarama?esc(d.son_tarama.slice(5,16)):'henüz yok')+(d.surum?' · v'+esc(d.surum):'');
  const all=d.urunler,ok=all.filter(u=>u.fiyat!=null),err=all.filter(u=>u.hata).length;
@@ -148,14 +212,14 @@ function load(){
   `<div><b>${chg}</b><span>bugünkü değişiklik</span></div>`;
  const groups=[['Trendyol','var(--ty)'],['Hepsiburada','var(--hb)']].filter(g=>!flt||g[0]===flt);
  $('list').innerHTML=groups.map(([s,c])=>{const items=all.filter(u=>u.site===s);if(!items.length)return'';
-  return `<div class="sec"><i style="background:${c}"></i>${s} <small>${items.length} ürün</small></div><div class="grid">`+items.map(u=>card(u,me)).join('')+'</div>'}).join('')
+  return `<div class="sec"><i style="background:${c}"></i>${s} <small>${items.length} ürün</small></div><div class="grid">`+items.map(u=>card(u,me,k)).join('')+'</div>'}).join('')
   ||'<div class="box">Takip edilen ürün yok. Ayarlar sekmesinden ekleyin.</div>';
  $('ev').innerHTML=d.olaylar.length?d.olaylar.map(e=>{const u=all.find(x=>x.ad===e.ad);const hb=u&&u.site==='Hepsiburada';
   return `<div class="ev"><span class="bar" style="background:${hb?'var(--hb)':'var(--ty)'}"></span><div><span class="small">${esc(e.zaman.slice(5,16))} · ${hb?'Hepsiburada':'Trendyol'}</span><br><b>${esc((e.ad||'').slice(0,55))}</b><br>${esc(e.mesaj)}</div></div>`}).join(''):'Henüz değişiklik yok.';
- if(!filled){const a=d.ayarlar;$('ar').value=a.aralik_dakika;$('mm').value=a.benim_magazam||'';$('mb').checked=!!a.bildirim;$('tt').value=a.telegram_bot_token||'';$('tc').value=a.telegram_chat_id||'';$('tg').checked=!!a.tarayici_goster;filled=true}
+ if(!filled){const a=d.ayarlar;$('ar').value=a.aralik_dakika;$('mm').value=a.benim_magazam||'';$('yk').value=a.yorum_katsayi||20;$('mb').checked=!!a.bildirim;$('tt').value=a.telegram_bot_token||'';$('tc').value=a.telegram_chat_id||'';$('tg').checked=!!a.tarayici_goster;filled=true}
 }
 function sil(id){if(confirm('Bu ürün takipten çıkarılsın mı?'))Android.remove(id)}
 function ekle(){const e=Android.add($('url').value);$('em').textContent=e||'Eklendi, birkaç saniye içinde taranacak.';if(!e){$('url').value='';setTimeout(load,300)}}
-function kaydet(){Android.saveSettings(JSON.stringify({aralik_dakika:+$('ar').value||15,benim_magazam:$('mm').value,bildirim:$('mb').checked,telegram_bot_token:$('tt').value,telegram_chat_id:$('tc').value,tarayici_goster:$('tg').checked}))}
+function kaydet(){Android.saveSettings(JSON.stringify({aralik_dakika:+$('ar').value||15,yorum_katsayi:+$('yk').value||20,benim_magazam:$('mm').value,bildirim:$('mb').checked,telegram_bot_token:$('tt').value,telegram_chat_id:$('tc').value,tarayici_goster:$('tg').checked}))}
 load();setInterval(load,10000);
 </script></body></html>

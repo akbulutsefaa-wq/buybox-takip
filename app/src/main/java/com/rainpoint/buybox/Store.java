@@ -44,17 +44,28 @@ public class Store extends SQLiteOpenHelper {
         return instance;
     }
 
-    private Store(Context c) { super(c, "buybox.db", null, 3); }
+    private Store(Context c) { super(c, "buybox.db", null, 4); }
 
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE olcum(id INTEGER PRIMARY KEY AUTOINCREMENT, zaman TEXT, urun_id TEXT, url TEXT," +
                 " ad TEXT, kod TEXT, satici TEXT, fiyat REAL, liste_fiyat REAL, stok INTEGER, diger_saticilar TEXT, hata TEXT, gorsel TEXT)");
         db.execSQL("CREATE INDEX ix_urun ON olcum(urun_id, id)");
         db.execSQL("CREATE TABLE olay(id INTEGER PRIMARY KEY AUTOINCREMENT, zaman TEXT, urun_id TEXT, ad TEXT, mesaj TEXT)");
+        hizTablosu(db);
+    }
+
+    /** Satış hızı verisi: ürün başına günde bir satır. */
+    private static void hizTablosu(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS hiz(urun_id TEXT, gun TEXT, zaman TEXT, satis3g INTEGER, satis_metin TEXT," +
+                " degerlendirme INTEGER, yorum INTEGER, y30 INTEGER, y90 INTEGER, saticilar TEXT, PRIMARY KEY(urun_id, gun))");
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int o, int n) {
-        if (o == 2) { db.execSQL("ALTER TABLE olcum ADD COLUMN gorsel TEXT"); return; }
+        if (o >= 2) {
+            if (o == 2) db.execSQL("ALTER TABLE olcum ADD COLUMN gorsel TEXT");
+            hizTablosu(db);
+            return;
+        }
         db.execSQL("DROP TABLE IF EXISTS olcum");
         db.execSQL("DROP TABLE IF EXISTS olay");
         onCreate(db);
@@ -91,6 +102,8 @@ public class Store extends SQLiteOpenHelper {
     }
 
     static int interval(Context c) { return Math.max(1, prefs(c).getInt("aralik_dakika", 15)); }
+    /** Kaç satışa bir yorum geldiği (satış hızı tahmini için). */
+    static int reviewRatio(Context c) { return Math.max(1, prefs(c).getInt("yorum_katsayi", 20)); }
     static String myStore(Context c) { return prefs(c).getString("benim_magazam", "").trim(); }
     static boolean notifyOn(Context c) { return prefs(c).getBoolean("bildirim", true); }
     static String tgToken(Context c) { return prefs(c).getString("telegram_bot_token", "").trim(); }

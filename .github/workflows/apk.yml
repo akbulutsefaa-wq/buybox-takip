@@ -1,7 +1,7 @@
 name: APK ve Windows programi derle
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'satis-*' ]
   workflow_dispatch:
 permissions:
   contents: write
@@ -35,6 +35,7 @@ jobs:
         with: { name: exe, path: dist/BuyboxTakip.exe }
 
   release:
+    if: github.ref == 'refs/heads/main'
     needs: [ apk, windows ]
     runs-on: ubuntu-latest
     steps:
@@ -42,8 +43,8 @@ jobs:
         with: { path: out, merge-multiple: true }
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.3.${{ github.run_number }}
-          name: Buybox Takip v2.3.${{ github.run_number }}
+          tag_name: v2.4.${{ github.run_number }}
+          name: Buybox Takip v2.4.${{ github.run_number }}
           body: |
             - **BuyboxTakip.apk**: Android telefon uygulamasi
             - **BuyboxTakip.exe**: Windows bilgisayar programi (cift tiklayin, panel tarayicida acilir)
